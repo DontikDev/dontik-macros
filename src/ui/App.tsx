@@ -132,7 +132,7 @@ export default function App() {
     if (!window.dontik?.checkUpdates) return;
     setCheckingUpdates(true);
     try { setUpdateInfo(await window.dontik.checkUpdates()); }
-    catch (error) { setUpdateInfo({currentVersion:"1.1.4",updateAvailable:false,latestVersion:null,releaseUrl:null,notes:"",error:error instanceof Error?error.message:"Не удалось проверить обновления"}); }
+    catch (error) { setUpdateInfo({currentVersion:"1.1.4",updateAvailable:false,latestVersion:null,releaseUrl:null,notes:"",error:error instanceof Error?error.message:t("Could not check for updates","Не удалось проверить обновления")}); }
     finally { setCheckingUpdates(false); }
   };
   useEffect(() => { void checkForUpdates(); }, []);
@@ -142,7 +142,7 @@ export default function App() {
       event.preventDefault();
       event.stopPropagation();
       if (["Shift","Control","Alt","Meta"].includes(event.key)) return;
-      if (event.key === "Escape") { setCapturingKey(null); setNotice("Назначение клавиши отменено"); return; }
+      if (event.key === "Escape") { setCapturingKey(null); setNotice(t("Key assignment cancelled","Назначение клавиши отменено")); return; }
       const map: Record<string,string> = {
         " ":"SPACE","Enter":"ENTER","Tab":"TAB","Escape":"ESC","Backspace":"BACKSPACE",
         "CapsLock":"CAPSLOCK","PrintScreen":"PRINTSCREEN","ScrollLock":"SCROLLLOCK","Pause":"PAUSE",
@@ -153,11 +153,11 @@ export default function App() {
       let key = map[event.key] ?? (event.key.length===1 ? event.key.toUpperCase() : event.key.toUpperCase());
       if (event.code.startsWith("Numpad") && /^Numpad[0-9]$/.test(event.code)) key = "NUMPAD"+event.code.slice(-1);
       if (event.code.startsWith("F") && /^F([1-9]|1[0-9]|2[0-4])$/.test(event.code)) key = event.code;
-      if (!keyOptions.includes(key)) { setNotice(`Клавиша ${key} не поддерживается`); return; }
+      if (!keyOptions.includes(key)) { setNotice(t(`Key ${key} is not supported`,`Клавиша ${key} не поддерживается`)); return; }
       if (capturingKey.kind === "trigger" && !["SHIFT","CTRL","ALT","WIN","MENU"].includes(key)) {
-        updateMacro(current.id,{triggerKey:key}); setNotice(`Клавиша запуска установлена: ${key}`);
+        updateMacro(current.id,{triggerKey:key}); setNotice(t(`Start key assigned: ${key}`,`Клавиша запуска установлена: ${key}`));
       } else if (capturingKey.kind === "action") {
-        updateAction(capturingKey.index,{key}); setSelectedKey(key); setNotice(`Клавиша действия установлена: ${key}`);
+        updateAction(capturingKey.index,{key}); setSelectedKey(key); setNotice(t(`Action key assigned: ${key}`,`Клавиша действия установлена: ${key}`));
       }
       setCapturingKey(null);
     };
@@ -214,7 +214,7 @@ export default function App() {
   useEffect(() => window.dontik?.onRemoteMacrosUpdated((remoteMacros:any[]) => {
     if (!Array.isArray(remoteMacros)) return;
     setMacros(remoteMacros.map(m=>({...m,actions:Array.isArray(m.actions)?m.actions:[]})));
-    setNotice("Макросы обновлены через Telegram / Discord");
+    setNotice(t("Macros updated through Telegram / Discord","Макросы обновлены через Telegram / Discord"));
   }), []);
   useEffect(() => window.dontik?.onMacroStopped(() => setRunning(false)), []);
   useEffect(() => window.dontik?.onMacroStarted((name) => {setRunning(true);setNotice(`${name} is running`);}), []);
@@ -239,7 +239,7 @@ export default function App() {
   function addMacro() {
     const id = Math.max(0,...macros.map(m=>m.id))+1;
     const key=canonicalKey(selectedKey)??"E";
-    setMacros([...macros,{id,name:`Новый макрос ${id}`,mode:"Once",actions:[{key,delayMs:100}],loopDelayMs:250,triggerKey:"F9",enabled:false}]);
+    setMacros([...macros,{id,name:`${t("New macro","Новый макрос")} ${id}`,mode:"Once",actions:[{key,delayMs:100}],loopDelayMs:250,triggerKey:"F9",enabled:false}]);
     setActiveMacro(id); setSection("Macros");
   }
   function canonicalKey(label:string):string|null {
@@ -279,12 +279,12 @@ export default function App() {
     setRunning(false); setNotice("Macro stopped");
   }
   async function saveRemoteBots(){
-    try{const r=await window.dontik?.remoteConfigure({telegramToken,discordToken,discordAppId});if(r)setRemoteStatus(r);setTelegramToken("");setDiscordToken("");const masks=await window.dontik?.remoteMaskedConfig();if(masks)setSavedBotMasks(masks);setNotice("Настройки ботов сохранены. Подключение выполняется.");}
-    catch(e){setNotice(e instanceof Error?e.message:"Не удалось сохранить настройки ботов");}
+    try{const r=await window.dontik?.remoteConfigure({telegramToken,discordToken,discordAppId});if(r)setRemoteStatus(r);setTelegramToken("");setDiscordToken("");const masks=await window.dontik?.remoteMaskedConfig();if(masks)setSavedBotMasks(masks);setNotice(t("Bot settings saved. Connecting…","Настройки ботов сохранены. Подключение выполняется."));}
+    catch(e){setNotice(e instanceof Error?e.message:t("Could not save bot settings","Не удалось сохранить настройки ботов"));}
   }
   async function createPairCode(){
     try{const r=await window.dontik?.remotePairCode();if(r)setPairCode(r.code);}
-    catch(e){setNotice(e instanceof Error?e.message:"Не удалось создать код привязки");}
+    catch(e){setNotice(e instanceof Error?e.message:t("Could not create pairing code","Не удалось создать код привязки"));}
   }
   async function revokeRemote(platform:"telegram"|"discord",id:string){
     const r=await window.dontik?.remoteRevoke({platform,id});if(r)setRemoteStatus(r);
@@ -305,29 +305,29 @@ export default function App() {
     link.click();
     link.remove();
     URL.revokeObjectURL(url);
-    setNotice(`${macros.length} макрос(ов) экспортировано`);
+    setNotice(t(`${macros.length} macro(s) exported`,`${macros.length} макрос(ов) экспортировано`));
   }
   async function importMacros(file?: File) {
     if (!file) return;
     try {
       const parsed = JSON.parse(await file.text());
       const incoming = Array.isArray(parsed) ? parsed : parsed?.macros;
-      if (!Array.isArray(incoming) || incoming.length === 0) throw new Error("В файле не найден список макросов.");
+      if (!Array.isArray(incoming) || incoming.length === 0) throw new Error(t("No macro list found in the file.","В файле не найден список макросов."));
       const valid = incoming.map((item: any, index: number) => {
         if (!item || typeof item !== "object" || typeof item.name !== "string" ||
             !Array.isArray(item.actions) || !["Once", "Loop"].includes(item.mode)) {
-          throw new Error(`Макрос №${index + 1} имеет неверный формат.`);
+          throw new Error(t(`Macro #${index + 1} has an invalid format.`,`Макрос №${index + 1} имеет неверный формат.`));
         }
         const actions = item.actions.map((action: any) => {
           if (!action || typeof action.key !== "string" || !keyOptions.includes(action.key) ||
               !Number.isFinite(Number(action.delayMs)) || Number(action.delayMs) < 0) {
-            throw new Error(`В макросе «${item.name}» обнаружено некорректное действие.`);
+            throw new Error(t(`Invalid action found in macro "${item.name}".`,`В макросе «${item.name}» обнаружено некорректное действие.`));
           }
           return { key: action.key, delayMs: Math.min(10000, Math.round(Number(action.delayMs))) };
         });
         return {
           id: index + 1,
-          name: item.name.trim().slice(0, 80) || `Импортированный макрос ${index + 1}`,
+          name: item.name.trim().slice(0, 80) || `${t("Imported macro","Импортированный макрос")} ${index + 1}`,
           mode: item.mode as "Once" | "Loop",
           actions,
           loopDelayMs: Math.max(0, Math.min(60000, Number(item.loopDelayMs) || 250)),
@@ -340,9 +340,9 @@ export default function App() {
       setKeyBindings({});
       setQuery("");
       setSection("Macros");
-      setNotice(`Импортировано макросов: ${valid.length}`);
+      setNotice(t(`${valid.length} macros imported`,`Импортировано макросов: ${valid.length}`));
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : "Не удалось импортировать файл.");
+      setNotice(error instanceof Error ? error.message : t("Could not import the file.","Не удалось импортировать файл."));
     } finally {
       if (importFileRef.current) importFileRef.current.value = "";
     }
@@ -417,7 +417,7 @@ export default function App() {
               <div className="action-table-head"><span>#</span><span>{t("KEY","КЛАВИША")}</span><span>{t("DELAY AFTER ACTION","ЗАДЕРЖКА ПОСЛЕ ДЕЙСТВИЯ")}</span><span></span></div>
               <div className="action-list">{current.actions.map((a,i)=><div className="action-row" key={`${current.id}-${i}`}><span className="action-index">{String(i+1).padStart(2,"0")}</span><button type="button" className={`key-capture-button action-key-capture ${capturingKey?.kind==="action"&&capturingKey.index===i?"listening":""}`} onClick={()=>setCapturingKey({kind:"action",index:i})}>{capturingKey?.kind==="action"&&capturingKey.index===i?t("Press a key…","Нажмите клавишу…"):a.key}</button><div className="delay-input"><input type="number" min="0" max="10000" value={a.delayMs} onChange={e=>updateAction(i,{delayMs:Number(e.target.value)})}/><span>ms</span></div><button className="remove-action" onClick={()=>removeAction(i)} title={t("Remove action","Удалить действие")}><Trash2 size={14}/></button></div>)}</div>
               {current.mode==="Loop"&&<div className="loop-delay"><label className="field-label">{t("DELAY BETWEEN CYCLES","ЗАДЕРЖКА МЕЖДУ ЦИКЛАМИ")}</label><div className="delay-input"><input type="number" min="0" max="60000" value={current.loopDelayMs} onChange={e=>updateMacro(current.id,{loopDelayMs:Number(e.target.value)})}/><span>ms</span></div></div>}
-              <div className="macro-footer-actions"><span className="muted-hint">{t("Actions are sent to Windows as key taps.","Действия отправляются в Windows как нажатия клавиш.")}</span>{running?<button className="danger-button" onClick={stopMacro}><CircleStop size={15}/> Stop</button>:<button className="primary-button" disabled={!current.actions.length} onClick={()=>runMacro(current)}><Play size={14}/> {t("Run this macro","Запустить этот макрос")}</button>}</div>
+              <div className="macro-footer-actions"><span className="muted-hint">{t("Actions are sent to Windows as key taps.","Действия отправляются в Windows как нажатия клавиш.")}</span>{running?<button className="danger-button" onClick={stopMacro}><CircleStop size={15}/> {t("Stop","Остановить")}</button>:<button className="primary-button" disabled={!current.actions.length} onClick={()=>runMacro(current)}><Play size={14}/> {t("Run this macro","Запустить этот макрос")}</button>}</div>
             </div>}
           </div>
         </section>}

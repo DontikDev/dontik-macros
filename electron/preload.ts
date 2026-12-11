@@ -3,6 +3,7 @@ import { contextBridge, ipcRenderer } from "electron";
 contextBridge.exposeInMainWorld("dontik", {
   checkUpdates: () => ipcRenderer.invoke("app:check-updates"),
   openRelease: (url: string) => ipcRenderer.invoke("app:open-release",url),
+  retryVersionCheck: () => ipcRenderer.invoke("app:retry-version-check"),
   startMacro: (payload: {actions:{key:string;delayMs:number}[];loop:boolean;loopDelayMs:number}) => ipcRenderer.invoke("macro:start",payload),
   stopMacro: () => ipcRenderer.invoke("macro:stop"),
   bindMacros: (macros: unknown[]) => ipcRenderer.invoke("macro:bind",macros),

@@ -95,8 +95,7 @@ jobs:
               "dist/**/*",
               "dist-electron/**/*",
               "package.json"
-            ],
-
+            ]
           }
           '@ | Set-Content -Path electron-builder.config.json -Encoding utf8
           npx electron-builder --config electron-builder.config.json --win nsis --x64 --publish never

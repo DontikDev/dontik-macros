@@ -6,7 +6,7 @@ on:
       tag_name:
         description: "Release tag"
         required: true
-        default: "v1.1.5"
+        default: "v1.1.6"
   push:
     tags:
       - "v*"

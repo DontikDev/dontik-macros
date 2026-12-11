@@ -103,6 +103,8 @@ export default function App() {
   const [profileName, setProfileName] = useState("Default setup");
   const [profiles, setProfiles] = useState<string[]>([]);
   const [autoSave, setAutoSave] = useState(true);
+  const [keyboardSoundEnabled, setKeyboardSoundEnabled] = useState(true);
+  const keyboardSoundRef = useRef<HTMLAudioElement | null>(null);
   const [language, setLanguage] = useState<"en" | "ru">("en");
   const [accentColor,setAccentColor]=useState("#83ff65");
   const [hexDraft,setHexDraft]=useState("#83ff65");
@@ -169,6 +171,15 @@ export default function App() {
   const selectedKeyMacroEnabled = !!selectedBinding?.enabled && selectedBinding.triggerKey === (canonicalKey(selectedKey) ?? "");
   const filtered = useMemo(() => macros.filter(m => m.name.toLowerCase().includes(query.toLowerCase())), [macros, query]);
   const t = (en: string, ru: string) => language === "ru" ? ru : en;
+  function playKeyboardSound() {
+    if (!keyboardSoundEnabled) return;
+    try {
+      const audio = keyboardSoundRef.current ?? new Audio("data:audio/mpeg;base64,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");
+      keyboardSoundRef.current = audio;
+      audio.currentTime = 0;
+      void audio.play().catch(() => {});
+    } catch {}
+  }
   useEffect(() => { document.documentElement.lang = language; setNotice(language === "ru" ? "Готово" : "Ready"); }, [language]);
   const nav = [{ label: "Macros", title: t("Macros", "Макросы"), icon: Command }, { label: "Profiles", title: t("Profiles", "Профили"), icon: Layers3 }, { label: "Bots", title: t("Bots", "Боты"), icon: Activity }, ];
   useEffect(() => {
@@ -182,6 +193,7 @@ export default function App() {
     try {
       const prefs = JSON.parse(localStorage.getItem(PREFERENCES_STORAGE_KEY) || "{}");
       if (typeof prefs.autoSave === "boolean") setAutoSave(prefs.autoSave);
+      if (typeof prefs.keyboardSoundEnabled === "boolean") setKeyboardSoundEnabled(prefs.keyboardSoundEnabled);
       if (prefs.language === "ru" || prefs.language === "en") setLanguage(prefs.language);
       if (typeof prefs.accentColor==="string" && /^#[0-9a-fA-F]{6}$/.test(prefs.accentColor)) {setAccentColor(prefs.accentColor);setHexDraft(prefs.accentColor.toUpperCase());}
       if (typeof prefs.accentEnd==="string" && /^#[0-9a-fA-F]{6}$/.test(prefs.accentEnd)) {setAccentEnd(prefs.accentEnd);setSecondHexDraft(prefs.accentEnd.toUpperCase());}
@@ -205,12 +217,12 @@ export default function App() {
   }, []);
   useEffect(() => {
     if (!settingsLoaded) return;
-    localStorage.setItem(PREFERENCES_STORAGE_KEY, JSON.stringify({autoSave, language, accentColor, accentEnd, gradientEnabled, backgroundEffect, customBgCount, customBgSize, customBgSpeed}));
+    localStorage.setItem(PREFERENCES_STORAGE_KEY, JSON.stringify({autoSave, keyboardSoundEnabled, language, accentColor, accentEnd, gradientEnabled, backgroundEffect, customBgCount, customBgSize, customBgSpeed}));
     if (!autoSave) return;
     const snapshot: SavedWorkspace = {macros,activeMacro,keyBindings,profileName};
     localStorage.setItem(WORKSPACE_STORAGE_KEY, JSON.stringify(snapshot));
     setLastSaved(new Date().toLocaleTimeString());
-  }, [settingsLoaded,autoSave,language,accentColor,accentEnd,gradientEnabled,backgroundEffect,customBgImage,customBgCount,customBgSize,customBgSpeed,macros,activeMacro,keyBindings,profileName]);
+  }, [settingsLoaded,autoSave,keyboardSoundEnabled,language,accentColor,accentEnd,gradientEnabled,backgroundEffect,customBgImage,customBgCount,customBgSize,customBgSpeed,macros,activeMacro,keyBindings,profileName]);
   useEffect(() => window.dontik?.onRemoteMacrosUpdated((remoteMacros:any[]) => {
     if (!Array.isArray(remoteMacros)) return;
     setMacros(remoteMacros.map(m=>({...m,actions:Array.isArray(m.actions)?m.actions:[]})));
@@ -412,7 +424,7 @@ export default function App() {
               {capturingKey&&<div className="key-capture-hint">{t("Press a key on your keyboard. Esc to cancel.","Нажмите нужную клавишу на физической клавиатуре. Esc — отмена.")} <button type="button" onClick={()=>setCapturingKey(null)}>{t("Cancel","Отмена")}</button></div>}
               <div className="keyboard2d-panel">
                 <div className="keyboard2d-caption">{t("2D KEYBOARD 100%","2D-КЛАВИАТУРА 100%")} <span>{t("Click a key to add it to the macro","Нажмите клавишу, чтобы добавить её в макрос")}</span></div>
-                <Keyboard2D language={language} onKeyClick={key=>{setSelectedKey(key);addActionWithKey(key);}}/>
+                <Keyboard2D language={language} onKeyClick={key=>{playKeyboardSound();setSelectedKey(key);addActionWithKey(key);}}/>
               </div>
               <div className="action-table-head"><span>#</span><span>{t("KEY","КЛАВИША")}</span><span>{t("DELAY AFTER ACTION","ЗАДЕРЖКА ПОСЛЕ ДЕЙСТВИЯ")}</span><span></span></div>
               <div className="action-list">{current.actions.map((a,i)=><div className="action-row" key={`${current.id}-${i}`}><span className="action-index">{String(i+1).padStart(2,"0")}</span><button type="button" className={`key-capture-button action-key-capture ${capturingKey?.kind==="action"&&capturingKey.index===i?"listening":""}`} onClick={()=>setCapturingKey({kind:"action",index:i})}>{capturingKey?.kind==="action"&&capturingKey.index===i?t("Press a key…","Нажмите клавишу…"):a.key}</button><div className="delay-input"><input type="number" min="0" max="10000" value={a.delayMs} onChange={e=>updateAction(i,{delayMs:Number(e.target.value)})}/><span>ms</span></div><button className="remove-action" onClick={()=>removeAction(i)} title={t("Remove action","Удалить действие")}><Trash2 size={14}/></button></div>)}</div>
@@ -439,6 +451,7 @@ export default function App() {
         {section==="Settings"&&<section className="panel settings-panel">
           <div className="panel-head"><div><span className="section-kicker">{t("PREFERENCES","ПАРАМЕТРЫ")}</span><h2>{t("Application settings","Настройки приложения")}</h2></div></div>
           <div className="update-check-panel"><div className="update-check-copy"><b>{t("Application updates","Обновления приложения")}</b><small>{updateInfo?.updateAvailable?t(`Version ${updateInfo.latestVersion} is available. You have ${updateInfo.currentVersion}.`,`Доступна версия ${updateInfo.latestVersion}. Установлена версия ${updateInfo.currentVersion}.`):updateInfo?.error?t("Could not check for updates. Check your internet connection and try again.","Не удалось проверить обновления. Проверь подключение к интернету и попробуй снова."):updateInfo?t(`You are using the latest version (${updateInfo.currentVersion}).`,`Установлена последняя версия (${updateInfo.currentVersion}).`):t("Checking the latest version…","Проверяем последнюю версию…")}</small>{updateInfo?.updateAvailable&&<small>{t("The release page contains the installer and update notes.","На странице релиза находятся установщик и описание изменений.")}</small>}</div><div className="update-check-actions">{updateInfo?.updateAvailable&&updateInfo.releaseUrl&&<button className="primary-button" onClick={()=>void window.dontik?.openRelease(updateInfo.releaseUrl!)}>{t("Download update","Скачать обновление")}</button>}<button className="subtle-button" disabled={checkingUpdates} onClick={()=>void checkForUpdates()}>{checkingUpdates?t("Checking…","Проверяем…"):t("Check for updates","Проверить обновления")}</button></div></div>
+          <div className="settings-option"><div><b>{t("Keyboard sound","Звук клавиатуры")}</b><small>{t("Play a mechanical key sound when clicking the on-screen keyboard.","Воспроизводить звук механической клавиши при нажатии на экранную клавиатуру.")}</small></div><button className={`switch ${keyboardSoundEnabled?"on":""}`} onClick={()=>setKeyboardSoundEnabled(v=>!v)} aria-label={t("Toggle keyboard sound","Включить или выключить звук клавиатуры")}><span/></button></div>
           <div className="settings-option language-setting"><div><b>{t("Application language", "Язык приложения")}</b><small>{t("Choose the language used across Dontik Macros.", "Выберите язык интерфейса Dontik Macros.")}</small></div><select className="select-control language-select" value={language} onChange={e=>setLanguage(e.target.value as "en" | "ru")}><option value="en">English</option><option value="ru">Русский</option></select></div>
           <div className="theme-editor">
             <div className="theme-editor-heading"><div><b>{t("Interface color","Цвет интерфейса")}</b><small>{t("Choose an accent color for buttons, highlights and keyboard selection.","Выберите акцентный цвет кнопок, подсветки и выбранных клавиш.")}</small></div><span className="theme-color-chip" style={{background:gradientEnabled?`linear-gradient(110deg,${accentColor},${accentEnd})`:accentColor}}/></div>

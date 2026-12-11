@@ -180,6 +180,19 @@ export default function App() {
       void audio.play().catch(() => {});
     } catch {}
   }
+  useEffect(() => {
+    const onControlClick = (event: MouseEvent) => {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      const control = target.closest('button, [role="button"], a[href], summary, select, input[type="button"], input[type="submit"], label.subtle-button, label.custom-image-upload, .nav-item, [data-clickable="true"]');
+      if (!control) return;
+      if (control.closest('[data-keyboard-key="true"]')) return;
+      playKeyboardSound();
+    };
+    document.addEventListener("click", onControlClick, true);
+    return () => document.removeEventListener("click", onControlClick, true);
+  }, [keyboardSoundEnabled]);
+
   useEffect(() => { document.documentElement.lang = language; setNotice(language === "ru" ? "Готово" : "Ready"); }, [language]);
   const nav = [{ label: "Macros", title: t("Macros", "Макросы"), icon: Command }, { label: "Profiles", title: t("Profiles", "Профили"), icon: Layers3 }, { label: "Bots", title: t("Bots", "Боты"), icon: Activity }, ];
   useEffect(() => {

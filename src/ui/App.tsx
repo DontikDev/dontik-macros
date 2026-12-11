@@ -128,7 +128,6 @@ export default function App() {
   const [updateInfo,setUpdateInfo]=useState<{currentVersion:string;updateAvailable:boolean;latestVersion:string|null;releaseUrl:string|null;notes:string;error:string|null}|null>(null);
   const [checkingUpdates,setCheckingUpdates]=useState(false);
   const current = macros.find(m => m.id === activeMacro) ?? macros[0];
-  useEffect(() => {
   const checkForUpdates = async () => {
     if (!window.dontik?.checkUpdates) return;
     setCheckingUpdates(true);
@@ -137,6 +136,7 @@ export default function App() {
     finally { setCheckingUpdates(false); }
   };
   useEffect(() => { void checkForUpdates(); }, []);
+  useEffect(() => {
     if (!capturingKey) return;
     const onKeyDown = (event: KeyboardEvent) => {
       event.preventDefault();

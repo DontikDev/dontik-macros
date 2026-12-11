@@ -48,12 +48,11 @@ function showUpdateRequiredWindow(latestVersion: string | null, releaseUrl: stri
   const win = new BrowserWindow({
     width: 560, height: 430, minWidth: 560, maxWidth: 560, minHeight: 430, maxHeight: 430,
     title: "Dontik Macros — Update required", backgroundColor: "#080b0a",
-    autoHideMenuBar: true, frame: false, resizable: false, minimizable: false,
-    maximizable: false, closable: false, alwaysOnTop: true,
+    autoHideMenuBar: true, frame: true, resizable: false, minimizable: true,
+    maximizable: false, closable: true, alwaysOnTop: true,
     webPreferences: { preload: path.join(__dirname, "preload.js"), contextIsolation: true, nodeIntegration: false, sandbox: true }
   });
   mainWindow = win;
-  win.on("close", event => event.preventDefault());
   win.webContents.on("will-navigate", event => event.preventDefault());
   const outdated = !!latestVersion;
   const title = outdated ? "Обязательное обновление" : "Требуется подключение к интернету";
@@ -68,7 +67,7 @@ function showUpdateRequiredWindow(latestVersion: string | null, releaseUrl: stri
     : `document.getElementById("retry").addEventListener("click",async()=>{const b=document.getElementById("retry");b.disabled=true;b.textContent="Проверяем…";const r=await window.dontik.retryVersionCheck();if(!r.ok){b.disabled=false;b.textContent="Повторить проверку";document.getElementById("message").textContent=r.outdated?"Доступна новая версия "+r.latestVersion+". Установите обновление.":"Не удалось проверить версию. Проверьте подключение к интернету и попробуйте снова.";}});`;
   const html = `<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title>
   <style>*{box-sizing:border-box}body{margin:0;height:100vh;background:#080b0a;color:#f3f5f3;font:15px Segoe UI,Arial,sans-serif;display:grid;place-items:center}.card{width:100%;padding:42px;text-align:center}.mark{font-size:42px;color:#83ff65;font-weight:800;letter-spacing:-4px}.tag{margin:22px 0 10px;color:#83ff65;font-size:11px;letter-spacing:3px;font-weight:700}h1{font-size:26px;margin:0 0 14px}p{color:#a6ada8;line-height:1.65;margin:0 auto 28px;max-width:440px}button{border:0;border-radius:10px;background:#83ff65;color:#071006;font-weight:800;font-size:14px;padding:14px 22px;cursor:pointer}button:hover{filter:brightness(1.08)}.foot{margin-top:22px;color:#68716b;font-size:11px}</style>
-  <body><main class="card"><div class="mark">𝓓𝓜</div><div class="tag">DONTIK MACROS</div><h1>${title}</h1><p id="message">${message}</p>${button}<div class="foot">Окно нельзя закрыть до выполнения обязательного действия.</div></main><script>${script}</script></body></html>`;
+  <body><main class="card"><div class="mark">𝓓𝓜</div><div class="tag">DONTIK MACROS</div><h1>${title}</h1><p id="message">${message}</p>${button}<div class="foot">Вы можете закрыть приложение и установить обновление позже.</div></main><script>${script}</script></body></html>`;
   void win.loadURL("data:text/html;charset=utf-8," + encodeURIComponent(html));
   return win;
 }

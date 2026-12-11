@@ -1,0 +1,40 @@
+name: Build Dontik Macros Offline Installer
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Prepare offline third-party runtimes
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force vendor | Out-Null
+          Invoke-WebRequest -Uri "https://aka.ms/vs/17/release/vc_redist.x64.exe" -OutFile "vendor/vc_redist.x64.exe"
+          Invoke-WebRequest -Uri "https://codeberg.org/OpenRGB/OpenRGB/releases/download/release_1.1/OpenRGB_1.1_Windows_64_8e16de2.zip" -OutFile "vendor/openrgb.zip"
+          Expand-Archive -Path "vendor/openrgb.zip" -DestinationPath "vendor/openrgb-extract" -Force
+          $exe = Get-ChildItem -Path "vendor/openrgb-extract" -Filter "OpenRGB.exe" -Recurse | Select-Object -First 1
+          if (-not $exe) { throw "OpenRGB.exe not found in portable archive" }
+          New-Item -ItemType Directory -Force "vendor/openrgb-runtime" | Out-Null
+          Copy-Item -Path (Join-Path $exe.DirectoryName "*") -Destination "vendor/openrgb-runtime" -Recurse -Force
+          New-Item -ItemType Directory -Force "THIRD_PARTY_NOTICES" | Out-Null
+          Invoke-WebRequest -Uri "https://www.gnu.org/licenses/old-licenses/gpl-2.0.txt" -OutFile "THIRD_PARTY_NOTICES/OpenRGB-GPL-2.0.txt"
+          "OpenRGB source: https://codeberg.org/OpenRGB/OpenRGB" | Out-File "THIRD_PARTY_NOTICES/OpenRGB-SOURCE.txt"
+      - name: Install build dependencies
+        run: npm install
+      - name: Build offline installer
+        run: npm run build
+      - name: Upload single-file installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: DontikMacros-Windows-x64
+          path: release/DontikMacros.exe
+          if-no-files-found: error

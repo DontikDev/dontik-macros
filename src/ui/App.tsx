@@ -1,0 +1,492 @@
+
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from "react";
+import { Activity, AudioWaveform, Command, Keyboard, Layers3, Plus, Search, Settings2, Sparkles, Zap, Play, Repeat2, CircleStop, Save, Trash2, ChevronDown, Monitor, CheckCircle2, Download, Upload } from "lucide-react";
+import Keyboard2D from "./Keyboard2D";
+
+type Action = { key: string; delayMs: number };
+type Macro = { id: number; name: string; mode: "Once" | "Loop"; actions: Action[]; loopDelayMs: number; triggerKey: string; enabled: boolean };
+const initialMacros: Macro[] = [
+  { id: 1, name: "Quick combo", mode: "Once", actions: [{key:"W",delayMs:80},{key:"W",delayMs:80},{key:"A",delayMs:80},{key:"D",delayMs:80},{key:"SPACE",delayMs:120}], loopDelayMs:300, triggerKey:"E", enabled: false },
+  { id: 2, name: "Movement loop", mode: "Loop", actions: [{key:"W",delayMs:120},{key:"A",delayMs:120},{key:"D",delayMs:120},{key:"S",delayMs:120}], loopDelayMs:250, triggerKey:"F7", enabled: false },
+  { id: 3, name: "Rapid sequence", mode: "Once", actions: [{key:"E",delayMs:45},{key:"E",delayMs:45},{key:"R",delayMs:45}], loopDelayMs:200, triggerKey:"F8", enabled: false }
+];
+const keyOptions = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "SPACE", "ENTER", "TAB", "ESC", "BACKSPACE", "SHIFT", "CTRL", "ALT", "WIN", "MENU", "CAPSLOCK", "PRINTSCREEN", "SCROLLLOCK", "PAUSE", "INSERT", "DELETE", "HOME", "END", "PAGEUP", "PAGEDOWN", "UP", "DOWN", "LEFT", "RIGHT", "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12", "F13", "F14", "F15", "F16", "F17", "F18", "F19", "F20", "F21", "F22", "F23", "F24", "NUMPAD0", "NUMPAD1", "NUMPAD2", "NUMPAD3", "NUMPAD4", "NUMPAD5", "NUMPAD6", "NUMPAD7", "NUMPAD8", "NUMPAD9", "NUMPAD_ADD", "NUMPAD_SUBTRACT", "NUMPAD_MULTIPLY", "NUMPAD_DIVIDE", "NUMPAD_DECIMAL", "NUMPAD_ENTER", "NUMPAD_SEPARATOR", "NUMLOCK", "PRINTSCREEN", "SCROLLLOCK", "PAUSE", "VOLUME_MUTE", "VOLUME_DOWN", "VOLUME_UP", "MEDIA_NEXT", "MEDIA_PREVIOUS", "MEDIA_STOP", "MEDIA_PLAY_PAUSE", "BROWSER_BACK", "BROWSER_FORWARD", "BROWSER_REFRESH", "BROWSER_STOP", "BROWSER_SEARCH", "BROWSER_FAVORITES", "BROWSER_HOME", "LAUNCH_MAIL", "LAUNCH_MEDIA", "LAUNCH_APP1", "LAUNCH_APP2", "~", "-", "=", "[", "]", "\\\\", ";", "'", ",", ".", "/", "[", "]", ";", "'", "`", ",", ".", "/", "\\", "ISO_EXTRA", "ABNT_C1", "ABNT_C2"];
+
+type SavedWorkspace = {
+  macros: Macro[];
+  activeMacro: number;
+  keyBindings: Record<string, number>;
+  profileName: string;
+};
+const WORKSPACE_STORAGE_KEY = "dontik.workspace.v1";
+const PREFERENCES_STORAGE_KEY = "dontik.preferences.v1";
+const CUSTOM_BG_DB = "dontik-custom-background";
+const CUSTOM_BG_STORE = "assets";
+function openCustomBgDb(): Promise<IDBDatabase> {
+  return new Promise((resolve,reject) => {
+    const request = indexedDB.open(CUSTOM_BG_DB,1);
+    request.onupgradeneeded = () => {
+      const db=request.result;
+      if(!db.objectStoreNames.contains(CUSTOM_BG_STORE)) db.createObjectStore(CUSTOM_BG_STORE);
+    };
+    request.onsuccess=()=>resolve(request.result);
+    request.onerror=()=>reject(request.error);
+  });
+}
+async function saveCustomBgImage(value:string):Promise<void>{
+  const db=await openCustomBgDb();
+  await new Promise<void>((resolve,reject)=>{
+    const tx=db.transaction(CUSTOM_BG_STORE,"readwrite");
+    tx.objectStore(CUSTOM_BG_STORE).put(value,"floating-png");
+    tx.oncomplete=()=>resolve();
+    tx.onerror=()=>reject(tx.error);
+    tx.onabort=()=>reject(tx.error);
+  });
+  db.close();
+}
+async function loadCustomBgImage():Promise<string>{
+  const db=await openCustomBgDb();
+  const value=await new Promise<string>((resolve,reject)=>{
+    const tx=db.transaction(CUSTOM_BG_STORE,"readonly");
+    const request=tx.objectStore(CUSTOM_BG_STORE).get("floating-png");
+    request.onsuccess=()=>resolve(typeof request.result==="string"?request.result:"");
+    request.onerror=()=>reject(request.error);
+  });
+  db.close();
+  return value;
+}
+async function deleteCustomBgImage():Promise<void>{
+  const db=await openCustomBgDb();
+  await new Promise<void>((resolve,reject)=>{
+    const tx=db.transaction(CUSTOM_BG_STORE,"readwrite");
+    tx.objectStore(CUSTOM_BG_STORE).delete("floating-png");
+    tx.oncomplete=()=>resolve();
+    tx.onerror=()=>reject(tx.error);
+  });
+  db.close();
+}
+
+function readWorkspace(): Partial<SavedWorkspace> | null {
+  try {
+    const raw = localStorage.getItem(WORKSPACE_STORAGE_KEY);
+    return raw ? JSON.parse(raw) as Partial<SavedWorkspace> : null;
+  } catch { return null; }
+}
+
+
+
+function rgbToHsv(hex:string){
+  const n=parseInt(hex.replace("#",""),16),r=((n>>16)&255)/255,g=((n>>8)&255)/255,b=(n&255)/255;
+  const max=Math.max(r,g,b),min=Math.min(r,g,b),d=max-min;
+  let h=0;
+  if(d){if(max===r)h=60*(((g-b)/d)%6);else if(max===g)h=60*((b-r)/d+2);else h=60*((r-g)/d+4);}
+  return {h:(h+360)%360,s:max===0?0:d/max,v:max};
+}
+function hsvToRgbHex(h:number,s:number,v:number){
+  const c=v*s,x=c*(1-Math.abs((h/60)%2-1)),m=v-c;
+  let r=0,g=0,b=0;
+  if(h<60){r=c;g=x;}else if(h<120){r=x;g=c;}else if(h<180){g=c;b=x;}else if(h<240){g=x;b=c;}else if(h<300){r=x;b=c;}else{r=c;b=x;}
+  return "#"+[r,g,b].map(n=>Math.round((n+m)*255).toString(16).padStart(2,"0")).join("").toUpperCase();
+}
+
+export default function App() {
+  const importFileRef = useRef<HTMLInputElement>(null);
+  const [section, setSection] = useState("Macros");
+  const [selectedKey, setSelectedKey] = useState("E");
+  const [capturingKey, setCapturingKey] = useState<null | {kind:"action";index:number} | {kind:"trigger"}>(null);
+  const [keyBindings, setKeyBindings] = useState<Record<string,number>>({E:1});
+  const [macros, setMacros] = useState<Macro[]>(initialMacros);
+  const [activeMacro, setActiveMacro] = useState(1);
+  const [running, setRunning] = useState(false);
+  const [query, setQuery] = useState("");
+  const [notice, setNotice] = useState("Ready");
+  const [profileName, setProfileName] = useState("Default setup");
+  const [profiles, setProfiles] = useState<string[]>([]);
+  const [autoSave, setAutoSave] = useState(true);
+  const [language, setLanguage] = useState<"en" | "ru">("en");
+  const [accentColor,setAccentColor]=useState("#83ff65");
+  const [hexDraft,setHexDraft]=useState("#83ff65");
+  const [accentEnd,setAccentEnd]=useState("#8B5CFF");
+  const [gradientEnabled,setGradientEnabled]=useState(false);
+  const [backgroundEffect,setBackgroundEffect]=useState("none");
+  const [customBgImage,setCustomBgImage]=useState("");
+  const [customBgCount,setCustomBgCount]=useState(16);
+  const [customBgSize,setCustomBgSize]=useState(64);
+  const [customBgSpeed,setCustomBgSpeed]=useState(18);
+  const [savedBotMasks,setSavedBotMasks]=useState({telegramToken:"",discordToken:"",discordAppId:""});
+  const [secondHexDraft,setSecondHexDraft]=useState("#8B5CFF");
+  const [paletteOpen,setPaletteOpen]=useState(false);
+  const [paletteHue,setPaletteHue]=useState(0);
+  const paletteRef=useRef<HTMLDivElement|null>(null);
+  const [settingsLoaded, setSettingsLoaded] = useState(false);
+  const [telegramToken,setTelegramToken]=useState("");
+  const [discordToken,setDiscordToken]=useState("");
+  const [discordAppId,setDiscordAppId]=useState("");
+  const [remoteStatus,setRemoteStatus]=useState({telegram:false,discord:false,telegramUsers:[] as string[],discordUsers:[] as string[]});
+  const [pairCode,setPairCode]=useState("");
+  const [lastSaved, setLastSaved] = useState("");
+  const current = macros.find(m => m.id === activeMacro) ?? macros[0];
+  useEffect(() => {
+    if (!capturingKey) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (["Shift","Control","Alt","Meta"].includes(event.key)) return;
+      if (event.key === "Escape") { setCapturingKey(null); setNotice("Назначение клавиши отменено"); return; }
+      const map: Record<string,string> = {
+        " ":"SPACE","Enter":"ENTER","Tab":"TAB","Escape":"ESC","Backspace":"BACKSPACE",
+        "CapsLock":"CAPSLOCK","PrintScreen":"PRINTSCREEN","ScrollLock":"SCROLLLOCK","Pause":"PAUSE",
+        "Insert":"INSERT","Delete":"DELETE","Home":"HOME","End":"END","PageUp":"PAGEUP","PageDown":"PAGEDOWN",
+        "ArrowUp":"UP","ArrowDown":"DOWN","ArrowLeft":"LEFT","ArrowRight":"RIGHT",
+        "Meta":"WIN","ContextMenu":"MENU"
+      };
+      let key = map[event.key] ?? (event.key.length===1 ? event.key.toUpperCase() : event.key.toUpperCase());
+      if (event.code.startsWith("Numpad") && /^Numpad[0-9]$/.test(event.code)) key = "NUMPAD"+event.code.slice(-1);
+      if (event.code.startsWith("F") && /^F([1-9]|1[0-9]|2[0-4])$/.test(event.code)) key = event.code;
+      if (!keyOptions.includes(key)) { setNotice(`Клавиша ${key} не поддерживается`); return; }
+      if (capturingKey.kind === "trigger" && !["SHIFT","CTRL","ALT","WIN","MENU"].includes(key)) {
+        updateMacro(current.id,{triggerKey:key}); setNotice(`Клавиша запуска установлена: ${key}`);
+      } else if (capturingKey.kind === "action") {
+        updateAction(capturingKey.index,{key}); setSelectedKey(key); setNotice(`Клавиша действия установлена: ${key}`);
+      }
+      setCapturingKey(null);
+    };
+    window.addEventListener("keydown",onKeyDown,true);
+    return () => window.removeEventListener("keydown",onKeyDown,true);
+  }, [capturingKey,current]);
+  const selectedBindingId = keyBindings[selectedKey] ?? activeMacro;
+  const selectedBinding = macros.find(m=>m.id===selectedBindingId) ?? current;
+  const selectedKeyMacroEnabled = !!selectedBinding?.enabled && selectedBinding.triggerKey === (canonicalKey(selectedKey) ?? "");
+  const filtered = useMemo(() => macros.filter(m => m.name.toLowerCase().includes(query.toLowerCase())), [macros, query]);
+  const t = (en: string, ru: string) => language === "ru" ? ru : en;
+  const nav = [{ label: "Macros", title: t("Macros", "Макросы"), icon: Command }, { label: "Profiles", title: t("Profiles", "Профили"), icon: Layers3 }, { label: "Bots", title: t("Bots", "Боты"), icon: Activity }, ];
+  useEffect(() => {
+    const saved = readWorkspace();
+    if (saved) {
+      if (Array.isArray(saved.macros) && saved.macros.length) setMacros(saved.macros);
+      if (typeof saved.activeMacro === "number") setActiveMacro(saved.activeMacro);
+      if (saved.keyBindings) setKeyBindings(saved.keyBindings);
+      if (typeof saved.profileName === "string") setProfileName(saved.profileName);
+    }
+    try {
+      const prefs = JSON.parse(localStorage.getItem(PREFERENCES_STORAGE_KEY) || "{}");
+      if (typeof prefs.autoSave === "boolean") setAutoSave(prefs.autoSave);
+      if (prefs.language === "ru" || prefs.language === "en") setLanguage(prefs.language);
+      if (typeof prefs.accentColor==="string" && /^#[0-9a-fA-F]{6}$/.test(prefs.accentColor)) {setAccentColor(prefs.accentColor);setHexDraft(prefs.accentColor.toUpperCase());}
+      if (typeof prefs.accentEnd==="string" && /^#[0-9a-fA-F]{6}$/.test(prefs.accentEnd)) {setAccentEnd(prefs.accentEnd);setSecondHexDraft(prefs.accentEnd.toUpperCase());}
+      if (typeof prefs.gradientEnabled==="boolean") setGradientEnabled(prefs.gradientEnabled);
+      if (typeof prefs.backgroundEffect==="string") setBackgroundEffect(prefs.backgroundEffect);
+      if (typeof prefs.customBgImage==="string" && prefs.customBgImage) {
+        setCustomBgImage(prefs.customBgImage);
+        void saveCustomBgImage(prefs.customBgImage).catch(()=>{});
+      } else {
+        void loadCustomBgImage().then(setCustomBgImage).catch(()=>{});
+      }
+      if (typeof prefs.customBgCount==="number") setCustomBgCount(Math.min(40,Math.max(1,prefs.customBgCount)));
+      if (typeof prefs.customBgSize==="number") setCustomBgSize(Math.min(180,Math.max(24,prefs.customBgSize)));
+      if (typeof prefs.customBgSpeed==="number") setCustomBgSpeed(Math.min(60,Math.max(5,prefs.customBgSpeed)));
+      setPaletteHue(rgbToHsv(prefs.accentColor && /^#[0-9a-fA-F]{6}$/.test(prefs.accentColor)?prefs.accentColor:"#83ff65").h);
+    } catch {}
+    setSettingsLoaded(true);
+    refreshProfiles();
+    window.dontik?.remoteStatus().then(setRemoteStatus).catch(()=>{});
+    window.dontik?.remoteMaskedConfig().then(setSavedBotMasks).catch(()=>{});
+  }, []);
+  useEffect(() => {
+    if (!settingsLoaded) return;
+    localStorage.setItem(PREFERENCES_STORAGE_KEY, JSON.stringify({autoSave, language, accentColor, accentEnd, gradientEnabled, backgroundEffect, customBgCount, customBgSize, customBgSpeed}));
+    if (!autoSave) return;
+    const snapshot: SavedWorkspace = {macros,activeMacro,keyBindings,profileName};
+    localStorage.setItem(WORKSPACE_STORAGE_KEY, JSON.stringify(snapshot));
+    setLastSaved(new Date().toLocaleTimeString());
+  }, [settingsLoaded,autoSave,language,accentColor,accentEnd,gradientEnabled,backgroundEffect,customBgImage,customBgCount,customBgSize,customBgSpeed,macros,activeMacro,keyBindings,profileName]);
+  useEffect(() => window.dontik?.onRemoteMacrosUpdated((remoteMacros:any[]) => {
+    if (!Array.isArray(remoteMacros)) return;
+    setMacros(remoteMacros.map(m=>({...m,actions:Array.isArray(m.actions)?m.actions:[]})));
+    setNotice("Макросы обновлены через Telegram / Discord");
+  }), []);
+  useEffect(() => window.dontik?.onMacroStopped(() => setRunning(false)), []);
+  useEffect(() => window.dontik?.onMacroStarted((name) => {setRunning(true);setNotice(`${name} is running`);}), []);
+  useEffect(() => {
+    window.dontik?.bindMacros(macros.map(m=>({id:m.id,name:m.name,triggerKey:m.triggerKey,enabled:m.enabled,actions:m.actions,mode:m.mode,loopDelayMs:m.loopDelayMs})))
+      .then(result=>{if(result?.conflicts?.length)setNotice(`Hotkey already in use: ${result.conflicts.join(", ")}`);})
+      .catch(error=>setNotice(error instanceof Error?error.message:"Could not register macro shortcuts"));
+  }, [macros]);
+  async function refreshProfiles() {
+    try { const p = await window.dontik?.listProfiles(); if (p) setProfiles(p.map(x => x.name)); } catch {}
+  }
+  function updateMacro(id:number, patch:Partial<Macro>) {
+    setMacros(prev => prev.map(m => m.id===id ? {...m,...patch} : m));
+  }
+  function deleteMacro(id:number) {
+    const remaining=macros.filter(m=>m.id!==id);
+    setMacros(remaining);
+    setKeyBindings(Object.fromEntries(Object.entries(keyBindings).filter(([,macroId])=>macroId!==id)));
+    if(activeMacro===id) setActiveMacro(remaining[0]?.id??0);
+    setNotice("Macro deleted");
+  }
+  function addMacro() {
+    const id = Math.max(0,...macros.map(m=>m.id))+1;
+    const key=canonicalKey(selectedKey)??"E";
+    setMacros([...macros,{id,name:`Новый макрос ${id}`,mode:"Once",actions:[{key,delayMs:100}],loopDelayMs:250,triggerKey:"F9",enabled:false}]);
+    setActiveMacro(id); setSection("Macros");
+  }
+  function canonicalKey(label:string):string|null {
+    const aliases:Record<string,string>={"⌫":"BACKSPACE","↵":"ENTER","CAPS":"CAPSLOCK","WIN":"WIN","Menu":"MENU"};
+    const key=aliases[label]??label;
+    if(key==="FN" || key==="§" || key==="~") return null;
+    return key;
+  }
+  function addAction() {
+    if (!current) return;
+    const key=canonicalKey(selectedKey);
+    if(!key){setNotice(`The ${selectedKey} key is firmware-specific and cannot be sent by Windows.`);return;}
+    updateMacro(current.id,{actions:[...current.actions,{key,delayMs:100}]});
+  }
+  function addActionWithKey(key: string) {
+    if (!current) return;
+    updateMacro(current.id,{actions:[...current.actions,{key,delayMs:100}]});
+    setNotice(`${key} added to ${current.name}`);
+  }
+  function updateAction(index:number,patch:Partial<Action>) {
+    if (!current) return;
+    updateMacro(current.id,{actions:current.actions.map((a,i)=>i===index?{...a,...patch}:a)});
+  }
+  function removeAction(index:number) {
+    if (!current) return;
+    updateMacro(current.id,{actions:current.actions.filter((_,i)=>i!==index)});
+  }
+  async function runMacro(m:Macro) {
+    if (!window.dontik) { setNotice("Open the desktop app to execute macros."); return; }
+    try {
+      await window.dontik.startMacro({actions:m.actions,loop:m.mode==="Loop",loopDelayMs:m.loopDelayMs});
+      setActiveMacro(m.id); setRunning(true); setNotice(`${m.name} is running`);
+    } catch(e) { setNotice(e instanceof Error?e.message:"Could not start macro"); }
+  }
+  async function stopMacro() {
+    try { await window.dontik?.stopMacro(); } catch {}
+    setRunning(false); setNotice("Macro stopped");
+  }
+  async function saveRemoteBots(){
+    try{const r=await window.dontik?.remoteConfigure({telegramToken,discordToken,discordAppId});if(r)setRemoteStatus(r);setTelegramToken("");setDiscordToken("");const masks=await window.dontik?.remoteMaskedConfig();if(masks)setSavedBotMasks(masks);setNotice("Настройки ботов сохранены. Подключение выполняется.");}
+    catch(e){setNotice(e instanceof Error?e.message:"Не удалось сохранить настройки ботов");}
+  }
+  async function createPairCode(){
+    try{const r=await window.dontik?.remotePairCode();if(r)setPairCode(r.code);}
+    catch(e){setNotice(e instanceof Error?e.message:"Не удалось создать код привязки");}
+  }
+  async function revokeRemote(platform:"telegram"|"discord",id:string){
+    const r=await window.dontik?.remoteRevoke({platform,id});if(r)setRemoteStatus(r);
+  }
+  function exportMacros() {
+    const payload = {
+      app: "Dontik Macros",
+      formatVersion: 1,
+      exportedAt: new Date().toISOString(),
+      macros,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `dontik-macros-${new Date().toISOString().slice(0,10)}.json`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    setNotice(`${macros.length} макрос(ов) экспортировано`);
+  }
+  async function importMacros(file?: File) {
+    if (!file) return;
+    try {
+      const parsed = JSON.parse(await file.text());
+      const incoming = Array.isArray(parsed) ? parsed : parsed?.macros;
+      if (!Array.isArray(incoming) || incoming.length === 0) throw new Error("В файле не найден список макросов.");
+      const valid = incoming.map((item: any, index: number) => {
+        if (!item || typeof item !== "object" || typeof item.name !== "string" ||
+            !Array.isArray(item.actions) || !["Once", "Loop"].includes(item.mode)) {
+          throw new Error(`Макрос №${index + 1} имеет неверный формат.`);
+        }
+        const actions = item.actions.map((action: any) => {
+          if (!action || typeof action.key !== "string" || !keyOptions.includes(action.key) ||
+              !Number.isFinite(Number(action.delayMs)) || Number(action.delayMs) < 0) {
+            throw new Error(`В макросе «${item.name}» обнаружено некорректное действие.`);
+          }
+          return { key: action.key, delayMs: Math.min(10000, Math.round(Number(action.delayMs))) };
+        });
+        return {
+          id: index + 1,
+          name: item.name.trim().slice(0, 80) || `Импортированный макрос ${index + 1}`,
+          mode: item.mode as "Once" | "Loop",
+          actions,
+          loopDelayMs: Math.max(0, Math.min(60000, Number(item.loopDelayMs) || 250)),
+          triggerKey: keyOptions.includes(item.triggerKey) ? item.triggerKey : "F9",
+          enabled: false,
+        } satisfies Macro;
+      });
+      setMacros(valid);
+      setActiveMacro(valid[0].id);
+      setKeyBindings({});
+      setQuery("");
+      setSection("Macros");
+      setNotice(`Импортировано макросов: ${valid.length}`);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Не удалось импортировать файл.");
+    } finally {
+      if (importFileRef.current) importFileRef.current.value = "";
+    }
+  }
+
+  function saveLocalSettings() {
+    const snapshot: SavedWorkspace = {macros,activeMacro,keyBindings,profileName};
+    localStorage.setItem(WORKSPACE_STORAGE_KEY, JSON.stringify(snapshot));
+    localStorage.setItem(PREFERENCES_STORAGE_KEY, JSON.stringify({autoSave, language, accentColor, accentEnd, gradientEnabled, backgroundEffect, customBgCount, customBgSize, customBgSpeed}));
+    setLastSaved(new Date().toLocaleTimeString());
+    setNotice("Settings saved on this computer");
+  }
+  async function saveProfile() {
+    try {
+      await window.dontik?.saveProfile({name:profileName,profile:{macros,activeMacro,keyBindings}});
+      await refreshProfiles(); setNotice(`Profile "${profileName}" saved`);
+    } catch(e){setNotice(e instanceof Error?e.message:"Could not save profile");}
+  }
+  async function loadProfile(name:string) {
+    try {
+      const data=await window.dontik?.loadProfile(name);
+      if(!data) return;
+      if(Array.isArray(data.macros)) setMacros(data.macros as Macro[]);
+      if(typeof data.activeMacro==="number") setActiveMacro(data.activeMacro);
+      if(data.keyBindings) setKeyBindings(data.keyBindings);
+      setProfileName(name); setNotice(`Profile "${name}" loaded`);
+    } catch(e){setNotice(e instanceof Error?e.message:"Could not load profile");}
+  }
+
+  function updatePalettePoint(e:PointerEvent<HTMLDivElement>){
+    const rect=e.currentTarget.getBoundingClientRect();
+    const sat=Math.max(0,Math.min(1,(e.clientX-rect.left)/rect.width));
+    const val=1-Math.max(0,Math.min(1,(e.clientY-rect.top)/rect.height));
+    const color=hsvToRgbHex(paletteHue,sat,val);
+    setAccentColor(color);setHexDraft(color);
+  }
+  function changeHue(value:number){
+    setPaletteHue(value);
+    const hsv=rgbToHsv(accentColor),color=hsvToRgbHex(value,hsv.s,hsv.v);
+    setAccentColor(color);setHexDraft(color);
+  }
+
+
+  return <div className="app-shell" style={{"--accent":accentColor,"--accent-end":accentEnd,"--accent-fill":gradientEnabled?`linear-gradient(110deg, ${accentColor}, ${accentEnd})`:accentColor,"--accent-rgb":`${parseInt(accentColor.slice(1,3),16)}, ${parseInt(accentColor.slice(3,5),16)}, ${parseInt(accentColor.slice(5,7),16)}`} as CSSProperties}>
+    {customBgImage&&<div className="custom-floating-images" aria-hidden="true">{Array.from({length:customBgCount},(_,i)=><img key={i} src={customBgImage} style={{"--i":i,"--x":`${(i*37+7)%100}%`,"--delay":`${-(i*1.37)%customBgSpeed}s`,"--duration":`${customBgSpeed+(i%6)*3}s`,"--size":`${customBgSize*(0.65+((i*7)%7)/10)}px`} as CSSProperties}/>)}</div>}
+    {backgroundEffect!=="none"&&<div className={`background-effects effect-${backgroundEffect}`} aria-hidden="true">{Array.from({length:84},(_,i)=><span key={i} style={{"--i":i,"--x":`${(i*37)%100}%`,"--y":`${(i*17+8)%100}%`,"--delay":`${-(i*0.73)%18}s`,"--size":`${(8+(i*13)%24)*3}px`,"--duration":`${9+(i%7)*2}s`} as CSSProperties}/>)}</div>}
+    <aside className="sidebar glass">
+      <div className="brand"><div className="brand-mark">𝓓𝓜</div><div><div className="brand-name">DONTIK<span> MACROS</span></div><div className="brand-sub">{t("KEYBOARD CONTROL CENTER","ЦЕНТР УПРАВЛЕНИЯ КЛАВИАТУРОЙ")}</div></div></div>
+      <div className="device-card glass-inner"><div className="device-icon"><Keyboard size={20}/></div><div><strong>{t("Keyboard control","Управление клавиатурой")}</strong><small>{t("Macro engine · Windows","Движок макросов · Windows")}</small></div><span className="online-dot"/></div>
+      <div className="nav-label">{t("WORKSPACE","РАБОЧАЯ ОБЛАСТЬ")}</div>
+      <nav>{nav.map(({label,title,icon:Icon})=><button key={label} className={`nav-item ${section===label?"selected":""}`} onClick={()=>setSection(label)}><Icon size={17}/><span>{title}</span>{label==="Macros"&&<em>{macros.length}</em>}</button>)}</nav>
+      <div className="sidebar-bottom"><div className="status-card"><span className="pulse-dot"/> {running?t("MACRO RUNNING","МАКРОС ВЫПОЛНЯЕТСЯ"):t("SYSTEM READY","СИСТЕМА ГОТОВА")} <span className="version">v1.0.0</span></div><button className="nav-item" onClick={()=>setSection("Settings")}><Settings2 size={17}/>{t("Settings", "Настройки")}</button></div>
+    </aside>
+    <main className="main-area">
+      <header className="topbar"><div className="breadcrumb">{t("Workspace", "Рабочая область")} <span>/</span> <b>{section}</b></div><div className="top-actions"><span className="device-status"><i/> {running?t("Macro active","Макрос активен"):t("Desktop engine ready","Приложение готово")}</span>{running&&<button className="danger-button top-stop-button" onClick={stopMacro}><CircleStop size={14}/> Stop</button>}<button className="avatar" aria-label="Dontik Macros">𝓓𝓜</button></div></header>
+      <div className="content">
+        <div className="page-heading"><div><div className="eyebrow"><Sparkles size={13}/> {t("PERSONAL CONTROL HUB","ЦЕНТР УПРАВЛЕНИЯ")}</div><h1>{section==="Macros"?t("Macro library","Библиотека макросов"):section==="Profiles"?t("Profiles","Профили"):t("Settings","Настройки")}</h1><p>{t("Build, tune and manage your keyboard actions.","Создавайте, настраивайте и управляйте действиями клавиатуры.")}</p></div><button className="primary-button" onClick={addMacro}><Plus size={16}/> {t("Create macro","Создать макрос")}</button></div>
+        {section==="Macros"&&<section className="panel editor-panel">
+          <div className="macro-editor-head"><div className="searchbox"><Search size={16}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Поиск макросов..."/></div><div className="editor-actions"><button className="subtle-button" onClick={exportMacros}><Download size={14}/> Экспорт</button><button className="subtle-button" onClick={()=>importFileRef.current?.click()}><Upload size={14}/> Импорт</button><input ref={importFileRef} type="file" accept=".json,application/json" style={{display:"none"}} onChange={e=>importMacros(e.target.files?.[0])}/><button className="subtle-button" onClick={addMacro}><Plus size={14}/> Новый макрос</button>{running?<button className="danger-button" onClick={stopMacro}><CircleStop size={15}/> Остановить макрос</button>:<button className="primary-button" disabled={!current?.actions.length} onClick={()=>current&&runMacro(current)}><Play size={14}/> Запустить макрос</button>}</div></div>
+          <div className="macro-editor-layout">
+            <div className="macro-list-side">{filtered.map(m=><button key={m.id} className={`macro-choice ${activeMacro===m.id?"chosen":""}`} onClick={()=>setActiveMacro(m.id)}><span className="macro-symbol"><Zap size={15}/></span><span><b>{m.name}</b><small>{m.actions.length} {t("steps","шагов")} · {m.mode==="Once"?t("Once","Один раз"):t("Loop","Цикл")}</small></span><ChevronDown size={13}/></button>)}</div>
+            {current&&<div className="macro-workspace">
+              <div className="macro-title-row"><input className="macro-name-input" value={current.name} onChange={e=>updateMacro(current.id,{name:e.target.value})}/><span className="mode-pill">{current.actions.length} {t("steps","шагов")}</span><button className="delete-macro-button" onClick={()=>deleteMacro(current.id)}><Trash2 size={13}/> Удалить макрос</button></div>
+              <label className="field-label">РЕЖИМ ВЫПОЛНЕНИЯ</label><div className="mode-selector"><button className={current.mode==="Once"?"active":""} onClick={()=>updateMacro(current.id,{mode:"Once"})}><Play size={15}/> Один раз</button><button className={current.mode==="Loop"?"active":""} onClick={()=>updateMacro(current.id,{mode:"Loop"})}><Repeat2 size={15}/> Повторять до остановки</button></div>
+              <div className="trigger-config"><div><label className="field-label">{t("TOGGLE HOTKEY","КЛАВИША ПЕРЕКЛЮЧЕНИЯ")}</label><small>{t("Press this key once to start the macro, then press it again to stop it.","Нажмите эту клавишу для запуска макроса, повторное нажатие остановит его.")}</small></div><div className="hotkey-pair single-hotkey"><label>{t("Toggle key","Клавиша запуска / остановки")}<button type="button" className={`key-capture-button ${capturingKey?.kind==="trigger"?"listening":""}`} onClick={()=>setCapturingKey({kind:"trigger"})}>{capturingKey?.kind==="trigger"?"Нажмите клавишу…":current.triggerKey}</button></label></div><label className="active-hotkey"><input type="checkbox" checked={current.enabled} onChange={e=>updateMacro(current.id,{enabled:e.target.checked})}/> {t("Enable toggle key","Включить клавишу-переключатель")}</label></div>
+              <div className="steps-heading"><div><span className="section-kicker">РЕДАКТОР ПОСЛЕДОВАТЕЛЬНОСТИ</span><h2>Действия с клавишами</h2></div><button className="subtle-button" onClick={addAction}><Plus size={14}/> Добавить выбранную клавишу</button></div>
+              {capturingKey&&<div className="key-capture-hint">Нажмите нужную клавишу на физической клавиатуре. Esc — отмена. <button type="button" onClick={()=>setCapturingKey(null)}>Отмена</button></div>}
+              <div className="keyboard2d-panel">
+                <div className="keyboard2d-caption">2D-КЛАВИАТУРА 100% <span>Нажмите клавишу, чтобы добавить её в макрос</span></div>
+                <Keyboard2D onKeyClick={key=>{setSelectedKey(key);addActionWithKey(key);}}/>
+              </div>
+              <div className="action-table-head"><span>#</span><span>{t("KEY","КЛАВИША")}</span><span>{t("DELAY AFTER ACTION","ЗАДЕРЖКА ПОСЛЕ ДЕЙСТВИЯ")}</span><span></span></div>
+              <div className="action-list">{current.actions.map((a,i)=><div className="action-row" key={`${current.id}-${i}`}><span className="action-index">{String(i+1).padStart(2,"0")}</span><button type="button" className={`key-capture-button action-key-capture ${capturingKey?.kind==="action"&&capturingKey.index===i?"listening":""}`} onClick={()=>setCapturingKey({kind:"action",index:i})}>{capturingKey?.kind==="action"&&capturingKey.index===i?"Нажмите клавишу…":a.key}</button><div className="delay-input"><input type="number" min="0" max="10000" value={a.delayMs} onChange={e=>updateAction(i,{delayMs:Number(e.target.value)})}/><span>ms</span></div><button className="remove-action" onClick={()=>removeAction(i)} title={t("Remove action","Удалить действие")}><Trash2 size={14}/></button></div>)}</div>
+              {current.mode==="Loop"&&<div className="loop-delay"><label className="field-label">{t("DELAY BETWEEN CYCLES","ЗАДЕРЖКА МЕЖДУ ЦИКЛАМИ")}</label><div className="delay-input"><input type="number" min="0" max="60000" value={current.loopDelayMs} onChange={e=>updateMacro(current.id,{loopDelayMs:Number(e.target.value)})}/><span>ms</span></div></div>}
+              <div className="macro-footer-actions"><span className="muted-hint">{t("Actions are sent to Windows as key taps.","Действия отправляются в Windows как нажатия клавиш.")}</span>{running?<button className="danger-button" onClick={stopMacro}><CircleStop size={15}/> Stop</button>:<button className="primary-button" disabled={!current.actions.length} onClick={()=>runMacro(current)}><Play size={14}/> Запустить этот макрос</button>}</div>
+            </div>}
+          </div>
+        </section>}
+        {section==="Profiles"&&<section className="panel profile-panel"><div className="panel-head"><div><span className="section-kicker">{t("CONFIGURATION STORAGE","ХРАНЕНИЕ КОНФИГУРАЦИЙ")}</span><h2>{t("Profiles","Профили")}</h2></div><Layers3 size={19} className="muted-icon"/></div><div className="profile-save-row"><input className="profile-name-input" value={profileName} onChange={e=>setProfileName(e.target.value)} placeholder="Название профиля"/><button className="primary-button" onClick={saveProfile}><Save size={14}/> {t("Save current setup","Сохранить текущую конфигурацию")}</button></div><div className="saved-profiles">{profiles.length?profiles.map(p=><button className="saved-profile" key={p} onClick={()=>loadProfile(p)}><span className="macro-symbol"><Layers3 size={15}/></span><b>{p}</b><span className="saved-tag"><CheckCircle2 size={12}/> {t("Load profile","Загрузить профиль")}</span></button>):<p className="helper-text">{t("No saved profiles yet. Save your macros and settings above.","Сохранённых профилей пока нет. Сохраните макросы и настройки выше.")}</p>}</div></section>}
+        {section==="Bots"&&<section className="panel settings-panel">
+          <div className="panel-head"><div><span className="section-kicker">REMOTE CONTROL</span><h2>Telegram & Discord</h2></div><Activity size={19} className="muted-icon"/></div>
+          <p className="helper-text">Настройка ботов и управление макросами из Telegram и Discord. Изменения, сделанные в боте, сразу синхронизируются с приложением. Сохранённые данные показаны частично скрытыми; оставь поле пустым, чтобы не менять их.</p>
+          <div className="settings-option"><div><b>Telegram Bot Token</b><small>Создайте бота через @BotFather.</small></div><input className="profile-name-input" style={{maxWidth:420}} type="text" value={telegramToken} onChange={e=>setTelegramToken(e.target.value)} placeholder={savedBotMasks.telegramToken||"Bot token"} autoComplete="off"/></div>
+          <div className="settings-option"><div><b>Discord Bot Token</b><small>Токен приложения Discord Developer Portal.</small></div><input className="profile-name-input" style={{maxWidth:420}} type="text" value={discordToken} onChange={e=>setDiscordToken(e.target.value)} placeholder={savedBotMasks.discordToken||"Bot token"} autoComplete="off"/></div>
+          <div className="settings-option"><div><b>Discord Application ID</b><small>Application ID вашего Discord-бота.</small></div><input className="profile-name-input" style={{maxWidth:420}} value={discordAppId} onChange={e=>setDiscordAppId(e.target.value)} placeholder={savedBotMasks.discordAppId||"Application ID"} autoComplete="off"/></div>
+          <button className="primary-button" onClick={saveRemoteBots}><Save size={14}/> Сохранить и подключить ботов</button>
+          <div style={{display:"flex",gap:18,flexWrap:"wrap",marginTop:14}}><span>{remoteStatus.telegram?"🟢":"⚪"} Telegram {remoteStatus.telegram?"подключён":"не подключён"}</span><span>{remoteStatus.discord?"🟢":"⚪"} Discord {remoteStatus.discord?"подключён":"не подключён"}</span></div>
+          <div style={{marginTop:16}}><b>Привязка аккаунта</b><p className="helper-text">Создайте код на 5 минут. В Telegram: /pair КОД. В Discord: /pair.</p><button className="subtle-button" onClick={createPairCode}>Создать код привязки</button>{pairCode&&<div style={{fontSize:24,fontWeight:700,letterSpacing:5,marginTop:8}}>{pairCode}</div>}</div>
+          <div style={{marginTop:14}}><b>Привязанные Telegram ID</b>{remoteStatus.telegramUsers.map(id=><div key={id} style={{display:"flex",justifyContent:"space-between",padding:5}}>{id}<button className="remove-action" onClick={()=>revokeRemote("telegram",id)}>Отвязать</button></div>)}</div>
+          <div style={{marginTop:10}}><b>Привязанные Discord ID</b>{remoteStatus.discordUsers.map(id=><div key={id} style={{display:"flex",justifyContent:"space-between",padding:5}}>{id}<button className="remove-action" onClick={()=>revokeRemote("discord",id)}>Отвязать</button></div>)}</div>
+          <div className="settings-option" style={{marginTop:18}}><div><b>Макросы синхронизируются автоматически</b><small>Создание, переименование, удаление и редактирование действий в боте сразу отражаются в списке макросов приложения.</small></div></div>
+          <div className="helper-text"><b>Telegram:</b> /macros, /new, /rename ID название, /mode ID once|loop. В меню макроса можно добавлять/менять клавиши и удалять макросы.<br/><b>Discord:</b> /macros, /new_macro, /rename_macro, /delete_macro, /add_key, /edit_key.</div>
+        </section>}
+        {section==="Settings"&&<section className="panel settings-panel">
+          <div className="panel-head"><div><span className="section-kicker">{t("PREFERENCES","ПАРАМЕТРЫ")}</span><h2>{t("Application settings","Настройки приложения")}</h2></div></div>
+          <div className="settings-option language-setting"><div><b>{t("Application language", "Язык приложения")}</b><small>{t("Choose the language used across Dontik Macros.", "Выберите язык интерфейса Dontik Macros.")}</small></div><select className="select-control language-select" value={language} onChange={e=>setLanguage(e.target.value as "en" | "ru")}><option value="en">English</option><option value="ru">Русский</option></select></div>
+          <div className="theme-editor">
+            <div className="theme-editor-heading"><div><b>{t("Interface color","Цвет интерфейса")}</b><small>{t("Choose an accent color for buttons, highlights and keyboard selection.","Выберите акцентный цвет кнопок, подсветки и выбранных клавиш.")}</small></div><span className="theme-color-chip" style={{background:gradientEnabled?`linear-gradient(110deg,${accentColor},${accentEnd})`:accentColor}}/></div>
+            <div className="background-settings">
+              <label className="field-label">ФОН И АНИМАЦИИ</label>
+              <select className="select-control" value={backgroundEffect} onChange={e=>setBackgroundEffect(e.target.value)}>
+                <option value="none">Без эффектов</option><option value="balls">Шарики</option><option value="squares">Квадратики</option><option value="circles">Кружочки</option><option value="cubes">3D-квадраты</option><option value="spheres">3D-шарики</option><option value="cylinders">Цилиндры</option><option value="bubbles">Пузырики</option><option value="snow">Снежинки</option><option value="leaves">Листики</option><option value="falling-leaves">Падающие листики</option><option value="falling-snow">Падающие снежинки</option>
+              </select>
+              <small>Выбери декоративные элементы, которые будут отображаться на фоне приложения.</small>
+            </div>
+            <div className="custom-background-panel">
+              <label className="field-label">СВОЯ КАРТИНКА НА ФОНЕ</label>
+              <p className="custom-background-help">Загрузи PNG до 50 МБ. Картинка появится в движущемся слое на фоне и останется после перезапуска приложения.</p>
+              <div className="custom-background-actions">
+                <label className="subtle-button custom-image-upload">Выбрать PNG
+                  <input type="file" accept="image/png" onChange={e=>{
+                    const file=e.target.files?.[0];
+                    if(!file)return;
+                    if(file.size>50*1024*1024){setNotice("PNG слишком большой. Максимальный размер — 50 МБ.");e.currentTarget.value="";return;}
+                    const reader=new FileReader();
+                    reader.onload=()=>{if(typeof reader.result==="string"){
+                      setCustomBgImage(reader.result);
+                      void saveCustomBgImage(reader.result).then(()=>setNotice("PNG сохранён. Он будет летать на фоне после перезапуска.")).catch(()=>setNotice("Не удалось сохранить PNG в хранилище приложения"));
+                    }};
+                    reader.onerror=()=>setNotice("Не удалось прочитать картинку");
+                    reader.readAsDataURL(file);
+                  }}/>
+                </label>
+                {customBgImage&&<button type="button" className="subtle-button" onClick={()=>{setCustomBgImage("");void deleteCustomBgImage().catch(()=>{});setNotice("Своя картинка удалена");}}>Убрать картинку</button>}
+              </div>
+              {customBgImage&&<div className="custom-image-preview"><img src={customBgImage} alt="Предпросмотр фоновой картинки"/><span>Предпросмотр</span></div>}
+              <div className="custom-background-sliders">
+                <label>Количество картинок <strong>{customBgCount}</strong><input type="range" min="1" max="40" value={customBgCount} onChange={e=>setCustomBgCount(Number(e.target.value))}/></label>
+                <label>Размер <strong>{customBgSize}px</strong><input type="range" min="24" max="180" step="4" value={customBgSize} onChange={e=>setCustomBgSize(Number(e.target.value))}/></label>
+                <label>Скорость полёта <strong>{customBgSpeed}</strong><input type="range" min="5" max="60" value={customBgSpeed} onChange={e=>setCustomBgSpeed(Number(e.target.value))}/></label>
+              </div>
+            </div>
+            <div className="theme-picker-row">
+              <div className="custom-palette-wrap">
+                <button type="button" className="custom-palette-trigger" aria-label="Открыть палитру" onClick={()=>setPaletteOpen(v=>!v)}><span/></button>
+                {paletteOpen&&<div className="custom-palette-popup">
+                  <div className="custom-palette-square" ref={paletteRef} style={{backgroundColor:`hsl(${paletteHue},100%,50%)`}} onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);updatePalettePoint(e);}} onPointerMove={e=>{if(e.buttons===1)updatePalettePoint(e);}}>
+                    <span className="custom-palette-marker" style={{left:`${rgbToHsv(accentColor).s*100}%`,top:`${(1-rgbToHsv(accentColor).v)*100}%`}}/>
+                  </div>
+                  <input className="custom-hue-bar" aria-label="Оттенок" type="range" min="0" max="359" value={paletteHue} onChange={e=>changeHue(Number(e.target.value))}/>
+                  <div className="custom-palette-hex"><input value={hexDraft} onChange={e=>{const v=e.target.value.startsWith("#")?e.target.value:"#"+e.target.value;setHexDraft(v);if(/^#[0-9a-fA-F]{6}$/.test(v)){setAccentColor(v.toUpperCase());setPaletteHue(rgbToHsv(v).h);}}} maxLength={7}/><button type="button" onClick={()=>setPaletteOpen(false)}>Готово</button></div>
+                </div>}
+              </div>
+              <div className="theme-hex-group"><label className="field-label">HEX</label><div className="theme-hex-input"><input value={hexDraft} onChange={e=>{const v=e.target.value.startsWith("#")?e.target.value:"#"+e.target.value;setHexDraft(v);if(/^#[0-9a-fA-F]{6}$/.test(v)){setAccentColor(v.toUpperCase());setPaletteHue(rgbToHsv(v).h);}}} onBlur={()=>{if(!/^#[0-9a-fA-F]{6}$/.test(hexDraft))setHexDraft(accentColor);}} placeholder="#83FF65" maxLength={7}/><button className="subtle-button" onClick={()=>{if(/^#[0-9a-fA-F]{6}$/.test(hexDraft))setAccentColor(hexDraft.toUpperCase());}}>Применить</button></div><small>Введи HEX-код, например #FFAA95</small></div>
+            </div>
+            <div className="gradient-controls"><label><input type="checkbox" checked={gradientEnabled} onChange={e=>setGradientEnabled(e.target.checked)}/> Использовать градиент</label>{gradientEnabled&&<div className="gradient-second-color"><span>Второй цвет</span><input type="color" value={accentEnd} onChange={e=>{setAccentEnd(e.target.value.toUpperCase());setSecondHexDraft(e.target.value.toUpperCase());}}/><input value={secondHexDraft} maxLength={7} onChange={e=>{const v=e.target.value.startsWith("#")?e.target.value:"#"+e.target.value;setSecondHexDraft(v);if(/^#[0-9a-fA-F]{6}$/.test(v))setAccentEnd(v.toUpperCase());}}/><button className="subtle-button" onClick={()=>{if(/^#[0-9a-fA-F]{6}$/.test(secondHexDraft))setAccentEnd(secondHexDraft.toUpperCase());}}>Применить</button></div>}</div>
+            <div className="theme-presets"><span className="field-label">БЫСТРЫЕ ЦВЕТА</span>{["#83FF65","#FFAA95","#8B5CFF","#39C5FF","#FF4F87","#FFC857","#FFFFFF","#A0A0A0"].map(c=><button key={c} aria-label={c} title={c} onClick={()=>{setAccentColor(c);setHexDraft(c);setPaletteHue(rgbToHsv(c).h);}} className={`theme-preset ${accentColor===c?"active":""}`} style={{background:c}}/>)}</div>
+            <div className="theme-preview"><span>Предпросмотр</span><button className="primary-button">Кнопка интерфейса</button><span className="theme-preview-dot" style={{background:gradientEnabled?`linear-gradient(110deg,${accentColor},${accentEnd})`:accentColor}}/></div>
+          </div>
+          <div className="settings-option"><div><b>{t("Automatic settings save","Автоматическое сохранение настроек")}</b><small>{t("Save macros, key assignments on this computer whenever you make a change.","Автоматически сохранять макросы, назначения клавиш на этом компьютере после каждого изменения.")}</small></div><button className={`switch ${autoSave?"on":""}`} onClick={()=>setAutoSave(v=>!v)} aria-label={t("Toggle automatic save","Переключить автосохранение")}><span/></button></div>
+          <div className="settings-save-row"><div><b>{autoSave?t("Automatic saving is enabled","Автосохранение включено"):t("Automatic saving is disabled","Автосохранение выключено")}</b><small>{lastSaved?`${t("Last saved:","Последнее сохранение:")} ${lastSaved}`:t("Settings are stored locally in this Windows user account.","Настройки хранятся локально в вашей учётной записи Windows.")}</small></div><button className="primary-button" onClick={saveLocalSettings}><Save size={14}/> {t("Save settings now","Сохранить настройки сейчас")}</button></div>
+          <p className="helper-text">{t("Макросы сохраняются в приложении на этом компьютере и восстанавливаются при следующем запуске. Запись во встроенную память клавиатуры зависит от модели и пока не поддерживается. Macro hotkeys use one selected key without Ctrl + Alt. Start and stop keys are configured separately.","Сохранённые настройки восстанавливаются при следующем запуске Dontik Macros. Профили отдельно доступны в разделе «Профили». Горячие клавиши используют одну выбранную клавишу без Ctrl + Alt. Клавиши запуска и остановки задаются отдельно.")}</p>
+        </section>}
+      </div>
+      <footer className="footer"><span>© 2026 DONTIK MACROS · Автор: Dontik</span><span>{notice.toUpperCase().slice(0,72)} <i>◆</i></span></footer>
+    </main>
+  </div>;
+}

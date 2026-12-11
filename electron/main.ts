@@ -477,7 +477,7 @@ if (gotTheLock) app.whenReady().then(async()=>{
       if(!response.ok)throw new Error(`GitHub returned HTTP ${response.status}`);
       const release=await response.json() as {tag_name?:string;html_url?:string;body?:string};
       const latestVersion=String(release.tag_name||"").replace(/^v/i,"");
-      const parse=(v:string)=>{const m=v.match(/^(\d+)\\.(\d+)\\.(\d+)(?:[-+].*)?$/);return m?m.slice(1,4).map(Number):null;};
+      const parse=(v:string)=>{const parts=v.split(".");if(parts.length!==3)return null;const nums=parts.map(x=>Number(x.split(/[-+]/)[0]));return nums.every(Number.isInteger)?nums:null;};
       const current=parse(currentVersion),latest=parse(latestVersion);
       if(!current||!latest)throw new Error("Unsupported release version format.");
       const updateAvailable=latest[0]>current[0]||(latest[0]===current[0]&&latest[1]>current[1])||(latest[0]===current[0]&&latest[1]===current[1]&&latest[2]>current[2]);

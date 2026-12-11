@@ -67,7 +67,7 @@ jobs:
             }
           }
           '@ | Set-Content -Path electron-builder.config.json -Encoding utf8
-          npx electron-builder --config electron-builder.config.json --win nsis --x64
+          npx electron-builder --config electron-builder.config.json --win nsis --x64 --publish never
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2

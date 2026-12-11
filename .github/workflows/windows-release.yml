@@ -76,7 +76,6 @@ jobs:
           {
             "appId": "com.dontiksoftware.dontikmacros",
             "productName": "Dontik Macros",
-            "directories": { "output": "release" },
             "win": {
               "icon": "build/dontik-dm.ico",
               "target": [{ "target": "nsis", "arch": ["x64"] }]

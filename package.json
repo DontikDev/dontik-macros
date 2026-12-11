@@ -31,65 +31,6 @@
     "wait-on": "^8.0.1",
     "@types/node": "^22.10.5"
   },
-  "build": {
-    "appId": "com.dontik.macros",
-    "productName": "Dontik Macros",
-    "artifactName": "DontikMacros.exe",
-    "directories": {
-      "output": "release"
-    },
-    "files": [
-      "dist/**/*",
-      "dist-electron/**/*",
-      "package.json"
-    ],
-    "asar": true,
-    "compression": "maximum",
-    "npmRebuild": true,
-    "electronLanguages": [
-      "en",
-      "ru"
-    ],
-    "win": {
-      "target": [
-        {
-          "target": "nsis",
-          "arch": [
-            "x64"
-          ]
-        }
-      ],
-      "requestedExecutionLevel": "asInvoker",
-      "icon": "build/dontik-dm.ico",
-      "artifactName": "DontikMacros.exe"
-    },
-    "nsis": {
-      "oneClick": false,
-      "installerIcon": "build/dontik-dm.ico",
-      "uninstallerIcon": "build/dontik-dm.ico",
-      "installerHeaderIcon": "build/dontik-dm.ico",
-      "perMachine": false,
-      "allowToChangeInstallationDirectory": true,
-      "createDesktopShortcut": true,
-      "createStartMenuShortcut": true,
-      "shortcutName": "Dontik Macros",
-      "uninstallDisplayName": "Dontik Macros",
-      "deleteAppDataOnUninstall": false,
-      "runAfterFinish": true,
-      "differentialPackage": false,
-      "warningsAsErrors": false,
-      "include": "build/installer.nsh"
-    },
-    "extraResources": [
-      {
-        "from": "THIRD_PARTY_NOTICES",
-        "to": "THIRD_PARTY_NOTICES",
-        "filter": [
-          "**/*"
-        ]
-      }
-    ]
-  },
   "author": "Dontik Software",
   "copyright": "Copyright © 2026 Dontik Software"
-}\n
+}

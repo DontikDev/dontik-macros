@@ -163,13 +163,13 @@ export default function App() {
     };
     window.addEventListener("keydown",onKeyDown,true);
     return () => window.removeEventListener("keydown",onKeyDown,true);
-  }, [capturingKey,current]);
+  }, [capturingKey,current,language]);
   const selectedBindingId = keyBindings[selectedKey] ?? activeMacro;
   const selectedBinding = macros.find(m=>m.id===selectedBindingId) ?? current;
   const selectedKeyMacroEnabled = !!selectedBinding?.enabled && selectedBinding.triggerKey === (canonicalKey(selectedKey) ?? "");
   const filtered = useMemo(() => macros.filter(m => m.name.toLowerCase().includes(query.toLowerCase())), [macros, query]);
   const t = (en: string, ru: string) => language === "ru" ? ru : en;
-  useEffect(() => { document.documentElement.lang = language; }, [language]);
+  useEffect(() => { document.documentElement.lang = language; setNotice(language === "ru" ? "Готово" : "Ready"); }, [language]);
   const nav = [{ label: "Macros", title: t("Macros", "Макросы"), icon: Command }, { label: "Profiles", title: t("Profiles", "Профили"), icon: Layers3 }, { label: "Bots", title: t("Bots", "Боты"), icon: Activity }, ];
   useEffect(() => {
     const saved = readWorkspace();
@@ -215,7 +215,7 @@ export default function App() {
     if (!Array.isArray(remoteMacros)) return;
     setMacros(remoteMacros.map(m=>({...m,actions:Array.isArray(m.actions)?m.actions:[]})));
     setNotice(t("Macros updated through Telegram / Discord","Макросы обновлены через Telegram / Discord"));
-  }), []);
+  }), [language]);
   useEffect(() => window.dontik?.onMacroStopped(() => setRunning(false)), []);
   useEffect(() => window.dontik?.onMacroStarted((name) => {setRunning(true);setNotice(`${name} is running`);}), []);
   useEffect(() => {

@@ -124,7 +124,9 @@ export default function App() {
   const [discordAppId,setDiscordAppId]=useState("");
   const [remoteStatus,setRemoteStatus]=useState({telegram:false,discord:false,telegramUsers:[] as string[],discordUsers:[] as string[]});
   const [pairCode,setPairCode]=useState("");
-  const [lastSaved, setLastSaved] = useState("");\n  const [updateInfo,setUpdateInfo]=useState<{currentVersion:string;updateAvailable:boolean;latestVersion:string|null;releaseUrl:string|null;notes:string;error:string|null}|null>(null);\n  const [checkingUpdates,setCheckingUpdates]=useState(false);
+  const [lastSaved, setLastSaved] = useState("");
+  const [updateInfo,setUpdateInfo]=useState<{currentVersion:string;updateAvailable:boolean;latestVersion:string|null;releaseUrl:string|null;notes:string;error:string|null}|null>(null);
+  const [checkingUpdates,setCheckingUpdates]=useState(false);
   const current = macros.find(m => m.id === activeMacro) ?? macros[0];
   useEffect(() => {
   const checkForUpdates = async () => {

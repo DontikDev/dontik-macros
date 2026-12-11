@@ -14,6 +14,65 @@ let hotkeyProcess: ChildProcess | null = null;
 let runningMacroId: number | null = null;
 let mainWindow: BrowserWindow | null = null;
 
+const RELEASES_API = "https://api.github.com/repos/DontikDev/dontik-macros/releases/latest";
+const RELEASES_PAGE = "https://github.com/DontikDev/dontik-macros/releases";
+
+function compareVersions(a: string, b: string): number {
+  const pa = a.replace(/^v/i, "").split(".").map(Number);
+  const pb = b.replace(/^v/i, "").split(".").map(Number);
+  if (pa.length !== 3 || pb.length !== 3 || [...pa, ...pb].some(n => !Number.isInteger(n) || n < 0)) {
+    throw new Error("Invalid release version.");
+  }
+  for (let i = 0; i < 3; i++) {
+    if (pa[i] !== pb[i]) return pa[i] - pb[i];
+  }
+  return 0;
+}
+
+async function getLatestRelease(): Promise<{ version: string; url: string } | null> {
+  const response = await fetch(RELEASES_API, {
+    headers: { "Accept": "application/vnd.github+json", "User-Agent": "Dontik-Macros" },
+    signal: AbortSignal.timeout(10000)
+  });
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error(`GitHub returned HTTP ${response.status}`);
+  const release = await response.json() as { tag_name?: string; html_url?: string };
+  const version = String(release.tag_name || "").replace(/^v/i, "");
+  if (!/^\\d+\\.\\d+\\.\\d+$/.test(version)) throw new Error("Invalid latest release tag.");
+  const url = typeof release.html_url === "string" && release.html_url.startsWith(RELEASES_PAGE + "/")
+    ? release.html_url : RELEASES_PAGE;
+  return { version, url };
+}
+
+function showUpdateRequiredWindow(latestVersion: string | null, releaseUrl: string | null, verificationError: string | null) {
+  const win = new BrowserWindow({
+    width: 560, height: 430, minWidth: 560, maxWidth: 560, minHeight: 430, maxHeight: 430,
+    title: "Dontik Macros — Update required", backgroundColor: "#080b0a",
+    autoHideMenuBar: true, frame: false, resizable: false, minimizable: false,
+    maximizable: false, closable: false, alwaysOnTop: true,
+    webPreferences: { preload: path.join(__dirname, "preload.js"), contextIsolation: true, nodeIntegration: false, sandbox: true }
+  });
+  mainWindow = win;
+  win.on("close", event => event.preventDefault());
+  win.webContents.on("will-navigate", event => event.preventDefault());
+  const outdated = !!latestVersion;
+  const title = outdated ? "Обязательное обновление" : "Требуется подключение к интернету";
+  const message = outdated
+    ? `Установлена устаревшая версия Dontik Macros (${app.getVersion()}). Для продолжения необходимо установить последнюю версию ${latestVersion}.`
+    : "Не удалось проверить версию приложения. Подключитесь к интернету и повторите проверку, чтобы продолжить.";
+  const button = outdated
+    ? `<button id="update">Скачать обновление ${latestVersion}</button>`
+    : `<button id="retry">Повторить проверку</button>`;
+  const script = outdated
+    ? `document.getElementById("update").addEventListener("click",()=>window.dontik.openRelease(${JSON.stringify(releaseUrl || RELEASES_PAGE)}));`
+    : `document.getElementById("retry").addEventListener("click",()=>location.reload());`;
+  const html = `<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title>
+  <style>*{box-sizing:border-box}body{margin:0;height:100vh;background:#080b0a;color:#f3f5f3;font:15px Segoe UI,Arial,sans-serif;display:grid;place-items:center}.card{width:100%;padding:42px;text-align:center}.mark{font-size:42px;color:#83ff65;font-weight:800;letter-spacing:-4px}.tag{margin:22px 0 10px;color:#83ff65;font-size:11px;letter-spacing:3px;font-weight:700}h1{font-size:26px;margin:0 0 14px}p{color:#a6ada8;line-height:1.65;margin:0 auto 28px;max-width:440px}button{border:0;border-radius:10px;background:#83ff65;color:#071006;font-weight:800;font-size:14px;padding:14px 22px;cursor:pointer}button:hover{filter:brightness(1.08)}.foot{margin-top:22px;color:#68716b;font-size:11px}</style>
+  <body><main class="card"><div class="mark">𝓓𝓜</div><div class="tag">DONTIK MACROS</div><h1>${title}</h1><p>${message}</p>${button}<div class="foot">Окно нельзя закрыть до выполнения обязательного действия.</div></main><script>${script}</script></body></html>`;
+  void win.loadURL("data:text/html;charset=utf-8," + encodeURIComponent(html));
+  return win;
+}
+
 // Allow only one running instance. A second launch activates the existing window.
 const gotTheLock = app.requestSingleInstanceLock();
 if (!gotTheLock) {
@@ -522,6 +581,22 @@ if (gotTheLock) app.whenReady().then(async()=>{
     const file=path.join(dir,`${safe}.json`);
     return JSON.parse(await fs.readFile(file,"utf8"));
   });
+  let latestRelease: { version: string; url: string } | null = null;
+  let verificationError: string | null = null;
+  try { latestRelease = await getLatestRelease(); }
+  catch (error) { verificationError = error instanceof Error ? error.message : "Version check failed"; }
+
+  if (latestRelease && compareVersions(app.getVersion(), latestRelease.version) < 0) {
+    showUpdateRequiredWindow(latestRelease.version, latestRelease.url, null);
+    app.on("activate", () => { const win = BrowserWindow.getAllWindows()[0]; if (win) { win.show(); win.focus(); } });
+    return;
+  }
+  if (verificationError) {
+    showUpdateRequiredWindow(null, null, verificationError);
+    app.on("activate", () => { const win = BrowserWindow.getAllWindows()[0]; if (win) { win.show(); win.focus(); } });
+    return;
+  }
+
   await remoteControl.load();
   await remoteControl.restart();
   createWindow();

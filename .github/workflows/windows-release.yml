@@ -45,26 +45,59 @@ jobs:
       - name: Create Windows installer
         shell: pwsh
         run: |
+          New-Item -ItemType Directory -Force -Path build | Out-Null
+          Add-Type -AssemblyName System.Drawing
+          $source = [System.Drawing.Image]::FromFile((Join-Path $PWD "public/dontik-dm.png"))
+          $bitmap = New-Object System.Drawing.Bitmap($source, 256, 256)
+          $source.Dispose()
+          $stream = New-Object System.IO.MemoryStream
+          $bitmap.Save($stream, [System.Drawing.Imaging.ImageFormat]::Png)
+          $bitmap.Dispose()
+          $png = $stream.ToArray()
+          $stream.Dispose()
+          $iconStream = [System.IO.File]::Create((Join-Path $PWD "build/dontik-dm.ico"))
+          $writer = New-Object System.IO.BinaryWriter($iconStream)
+          $writer.Write([UInt16]0)
+          $writer.Write([UInt16]1)
+          $writer.Write([UInt16]1)
+          $writer.Write([Byte]0)
+          $writer.Write([Byte]0)
+          $writer.Write([Byte]0)
+          $writer.Write([Byte]0)
+          $writer.Write([UInt16]1)
+          $writer.Write([UInt16]32)
+          $writer.Write([UInt32]$png.Length)
+          $writer.Write([UInt32]22)
+          $writer.Write($png)
+          $writer.Dispose()
+          $iconStream.Dispose()
+
           @'
           {
             "appId": "com.dontiksoftware.dontikmacros",
             "productName": "Dontik Macros",
+            "directories": { "output": "release" },
+            "win": {
+              "icon": "build/dontik-dm.ico",
+              "target": [{ "target": "nsis", "arch": ["x64"] }]
+            },
+            "nsis": {
+              "installerIcon": "build/dontik-dm.ico",
+              "uninstallerIcon": "build/dontik-dm.ico",
+              "installerHeaderIcon": "build/dontik-dm.ico",
+              "oneClick": false,
+              "perMachine": false,
+              "allowToChangeInstallationDirectory": true,
+              "createDesktopShortcut": true,
+              "createStartMenuShortcut": true
+            },
             "directories": { "output": "release" },
             "files": [
               "dist/**/*",
               "dist-electron/**/*",
               "package.json"
             ],
-            "win": {
-              "target": [{ "target": "nsis", "arch": ["x64"] }]
-            },
-            "nsis": {
-              "oneClick": false,
-              "perMachine": false,
-              "allowToChangeInstallationDirectory": true,
-              "createDesktopShortcut": true,
-              "createStartMenuShortcut": true
-            }
+
           }
           '@ | Set-Content -Path electron-builder.config.json -Encoding utf8
           npx electron-builder --config electron-builder.config.json --win nsis --x64 --publish never

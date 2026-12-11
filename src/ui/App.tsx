@@ -132,7 +132,7 @@ export default function App() {
     if (!window.dontik?.checkUpdates) return;
     setCheckingUpdates(true);
     try { setUpdateInfo(await window.dontik.checkUpdates()); }
-    catch (error) { setUpdateInfo({currentVersion:"1.1.3",updateAvailable:false,latestVersion:null,releaseUrl:null,notes:"",error:error instanceof Error?error.message:"Не удалось проверить обновления"}); }
+    catch (error) { setUpdateInfo({currentVersion:"1.1.4",updateAvailable:false,latestVersion:null,releaseUrl:null,notes:"",error:error instanceof Error?error.message:"Не удалось проверить обновления"}); }
     finally { setCheckingUpdates(false); }
   };
   useEffect(() => { void checkForUpdates(); }, []);
@@ -424,15 +424,15 @@ export default function App() {
         {section==="Bots"&&<section className="panel settings-panel">
           <div className="panel-head"><div><span className="section-kicker">REMOTE CONTROL</span><h2>Telegram & Discord</h2></div><Activity size={19} className="muted-icon"/></div>
           <p className="helper-text">Настройка ботов и управление макросами из Telegram и Discord. Изменения, сделанные в боте, сразу синхронизируются с приложением. Сохранённые данные показаны частично скрытыми; оставь поле пустым, чтобы не менять их.</p>
-          <div className="settings-option"><div><b>Telegram Bot Token</b><small>Создайте бота через @BotFather.</small></div><input className="profile-name-input" style={{maxWidth:420}} type="text" value={telegramToken} onChange={e=>setTelegramToken(e.target.value)} placeholder={savedBotMasks.telegramToken||"Bot token"} autoComplete="off"/></div>
-          <div className="settings-option"><div><b>Discord Bot Token</b><small>Токен приложения Discord Developer Portal.</small></div><input className="profile-name-input" style={{maxWidth:420}} type="text" value={discordToken} onChange={e=>setDiscordToken(e.target.value)} placeholder={savedBotMasks.discordToken||"Bot token"} autoComplete="off"/></div>
+          <div className="settings-option"><div><b>Telegram Bot Token</b><small>{t("Create a bot with @BotFather.","Создайте бота через @BotFather.")}</small></div><input className="profile-name-input" style={{maxWidth:420}} type="text" value={telegramToken} onChange={e=>setTelegramToken(e.target.value)} placeholder={savedBotMasks.telegramToken||"Bot token"} autoComplete="off"/></div>
+          <div className="settings-option"><div><b>Discord Bot Token</b><small>{t("Bot token from the Discord Developer Portal.","Токен приложения Discord Developer Portal.")}</small></div><input className="profile-name-input" style={{maxWidth:420}} type="text" value={discordToken} onChange={e=>setDiscordToken(e.target.value)} placeholder={savedBotMasks.discordToken||"Bot token"} autoComplete="off"/></div>
           <div className="settings-option"><div><b>Discord Application ID</b><small>Application ID вашего Discord-бота.</small></div><input className="profile-name-input" style={{maxWidth:420}} value={discordAppId} onChange={e=>setDiscordAppId(e.target.value)} placeholder={savedBotMasks.discordAppId||"Application ID"} autoComplete="off"/></div>
           <button className="primary-button" onClick={saveRemoteBots}><Save size={14}/> {t("Save and connect bots","Сохранить и подключить ботов")}</button>
           <div style={{display:"flex",gap:18,flexWrap:"wrap",marginTop:14}}><span>{remoteStatus.telegram?"🟢":"⚪"} Telegram {remoteStatus.telegram?"подключён":"не подключён"}</span><span>{remoteStatus.discord?"🟢":"⚪"} Discord {remoteStatus.discord?"подключён":"не подключён"}</span></div>
-          <div style={{marginTop:16}}><b>Привязка аккаунта</b><p className="helper-text">Создайте код на 5 минут. В Telegram: /pair КОД. В Discord: /pair.</p><button className="subtle-button" onClick={createPairCode}>{t("Create pairing code","Создать код привязки")}</button>{pairCode&&<div style={{fontSize:24,fontWeight:700,letterSpacing:5,marginTop:8}}>{pairCode}</div>}</div>
-          <div style={{marginTop:14}}><b>Привязанные Telegram ID</b>{remoteStatus.telegramUsers.map(id=><div key={id} style={{display:"flex",justifyContent:"space-between",padding:5}}>{id}<button className="remove-action" onClick={()=>revokeRemote("telegram",id)}>{t("Unlink","Отвязать")}</button></div>)}</div>
-          <div style={{marginTop:10}}><b>Привязанные Discord ID</b>{remoteStatus.discordUsers.map(id=><div key={id} style={{display:"flex",justifyContent:"space-between",padding:5}}>{id}<button className="remove-action" onClick={()=>revokeRemote("discord",id)}>Отвязать</button></div>)}</div>
-          <div className="settings-option" style={{marginTop:18}}><div><b>Макросы синхронизируются автоматически</b><small>Создание, переименование, удаление и редактирование действий в боте сразу отражаются в списке макросов приложения.</small></div></div>
+          <div style={{marginTop:16}}><b>{t("Account linking","Привязка аккаунта")}</b><p className="helper-text">Создайте код на 5 минут. В Telegram: /pair КОД. В Discord: /pair.</p><button className="subtle-button" onClick={createPairCode}>{t("Create pairing code","Создать код привязки")}</button>{pairCode&&<div style={{fontSize:24,fontWeight:700,letterSpacing:5,marginTop:8}}>{pairCode}</div>}</div>
+          <div style={{marginTop:14}}><b>{t("Linked Telegram IDs","Привязанные Telegram ID")}</b>{remoteStatus.telegramUsers.map(id=><div key={id} style={{display:"flex",justifyContent:"space-between",padding:5}}>{id}<button className="remove-action" onClick={()=>revokeRemote("telegram",id)}>{t("Unlink","Отвязать")}</button></div>)}</div>
+          <div style={{marginTop:10}}><b>{t("Linked Discord IDs","Привязанные Discord ID")}</b>{remoteStatus.discordUsers.map(id=><div key={id} style={{display:"flex",justifyContent:"space-between",padding:5}}>{id}<button className="remove-action" onClick={()=>revokeRemote("discord",id)}>Отвязать</button></div>)}</div>
+          <div className="settings-option" style={{marginTop:18}}><div><b>{t("Macros sync automatically","Макросы синхронизируются автоматически")}</b><small>Создание, переименование, удаление и редактирование действий в боте сразу отражаются в списке макросов приложения.</small></div></div>
           <div className="helper-text"><b>Telegram:</b> /macros, /new, /rename ID название, /mode ID once|loop. В меню макроса можно добавлять/менять клавиши и удалять макросы.<br/><b>Discord:</b> /macros, /new_macro, /rename_macro, /delete_macro, /add_key, /edit_key.</div>
         </section>}
         {section==="Settings"&&<section className="panel settings-panel">
@@ -444,13 +444,13 @@ export default function App() {
             <div className="background-settings">
               <label className="field-label">{t("BACKGROUND & ANIMATIONS","ФОН И АНИМАЦИИ")}</label>
               <select className="select-control" value={backgroundEffect} onChange={e=>setBackgroundEffect(e.target.value)}>
-                <option value="none">{t("No effects","Без эффектов")}</option><option value="balls">{t("Balls","Шарики")}</option><option value="squares">{t("Squares","Квадратики")}</option><option value="circles">{t("Circles","Кружочки")}</option><option value="cubes">3D-квадраты</option><option value="spheres">3D-шарики</option><option value="cylinders">Цилиндры</option><option value="bubbles">Пузырики</option><option value="snow">{t("Snowflakes","Снежинки")}</option><option value="leaves">{t("Leaves","Листики")}</option><option value="falling-leaves">{t("Falling leaves","Падающие листики")}</option><option value="falling-snow">{t("Falling snowflakes","Падающие снежинки")}</option>
+                <option value="none">{t("No effects","Без эффектов")}</option><option value="balls">{t("Balls","Шарики")}</option><option value="squares">{t("Squares","Квадратики")}</option><option value="circles">{t("Circles","Кружочки")}</option><option value="cubes">{t("3D cubes","3D-квадраты")}</option><option value="spheres">{t("3D spheres","3D-шарики")}</option><option value="cylinders">{t("Cylinders","Цилиндры")}</option><option value="bubbles">{t("Bubbles","Пузырики")}</option><option value="snow">{t("Snowflakes","Снежинки")}</option><option value="leaves">{t("Leaves","Листики")}</option><option value="falling-leaves">{t("Falling leaves","Падающие листики")}</option><option value="falling-snow">{t("Falling snowflakes","Падающие снежинки")}</option>
               </select>
               <small>{t("Choose decorative elements to display in the app background.","Выбери декоративные элементы, которые будут отображаться на фоне приложения.")}</small>
             </div>
             <div className="custom-background-panel">
               <label className="field-label">{t("CUSTOM BACKGROUND IMAGE","СВОЯ КАРТИНКА НА ФОНЕ")}</label>
-              <p className="custom-background-help">Загрузи PNG до 50 МБ. Картинка появится в движущемся слое на фоне и останется после перезапуска приложения.</p>
+              <p className="custom-background-help">{t("Upload a PNG up to 50 MB. It will float in the background and remain after restarting the app.","Загрузи PNG до 50 МБ. Картинка появится в движущемся слое на фоне и останется после перезапуска приложения.")}</p>
               <div className="custom-background-actions">
                 <label className="subtle-button custom-image-upload">{t("Choose PNG","Выбрать PNG")}
                   <input type="file" accept="image/png" onChange={e=>{
@@ -470,19 +470,19 @@ export default function App() {
               </div>
               {customBgImage&&<div className="custom-image-preview"><img src={customBgImage} alt="Предпросмотр фоновой картинки"/><span>{t("Preview","Предпросмотр")}</span></div>}
               <div className="custom-background-sliders">
-                <label>Количество картинок <strong>{customBgCount}</strong><input type="range" min="1" max="40" value={customBgCount} onChange={e=>setCustomBgCount(Number(e.target.value))}/></label>
-                <label>Размер <strong>{customBgSize}px</strong><input type="range" min="24" max="180" step="4" value={customBgSize} onChange={e=>setCustomBgSize(Number(e.target.value))}/></label>
-                <label>Скорость полёта <strong>{customBgSpeed}</strong><input type="range" min="5" max="60" value={customBgSpeed} onChange={e=>setCustomBgSpeed(Number(e.target.value))}/></label>
+                <label>{t("Image count","Количество картинок")} <strong>{customBgCount}</strong><input type="range" min="1" max="40" value={customBgCount} onChange={e=>setCustomBgCount(Number(e.target.value))}/></label>
+                <label>{t("Size","Размер")} <strong>{customBgSize}px</strong><input type="range" min="24" max="180" step="4" value={customBgSize} onChange={e=>setCustomBgSize(Number(e.target.value))}/></label>
+                <label>{t("Animation speed","Скорость полёта")} <strong>{customBgSpeed}</strong><input type="range" min="5" max="60" value={customBgSpeed} onChange={e=>setCustomBgSpeed(Number(e.target.value))}/></label>
               </div>
             </div>
             <div className="theme-picker-row">
               <div className="custom-palette-wrap">
-                <button type="button" className="custom-palette-trigger" aria-label="Открыть палитру" onClick={()=>setPaletteOpen(v=>!v)}><span/></button>
+                <button type="button" className="custom-palette-trigger" aria-label={t("Open color palette","Открыть палитру")} onClick={()=>setPaletteOpen(v=>!v)}><span/></button>
                 {paletteOpen&&<div className="custom-palette-popup">
                   <div className="custom-palette-square" ref={paletteRef} style={{backgroundColor:`hsl(${paletteHue},100%,50%)`}} onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);updatePalettePoint(e);}} onPointerMove={e=>{if(e.buttons===1)updatePalettePoint(e);}}>
                     <span className="custom-palette-marker" style={{left:`${rgbToHsv(accentColor).s*100}%`,top:`${(1-rgbToHsv(accentColor).v)*100}%`}}/>
                   </div>
-                  <input className="custom-hue-bar" aria-label="Оттенок" type="range" min="0" max="359" value={paletteHue} onChange={e=>changeHue(Number(e.target.value))}/>
+                  <input className="custom-hue-bar" aria-label={t("Hue","Оттенок")} type="range" min="0" max="359" value={paletteHue} onChange={e=>changeHue(Number(e.target.value))}/>
                   <div className="custom-palette-hex"><input value={hexDraft} onChange={e=>{const v=e.target.value.startsWith("#")?e.target.value:"#"+e.target.value;setHexDraft(v);if(/^#[0-9a-fA-F]{6}$/.test(v)){setAccentColor(v.toUpperCase());setPaletteHue(rgbToHsv(v).h);}}} maxLength={7}/><button type="button" onClick={()=>setPaletteOpen(false)}>{t("Done","Готово")}</button></div>
                 </div>}
               </div>

@@ -481,12 +481,12 @@ if (gotTheLock) app.whenReady().then(async()=>{
       const current=parse(currentVersion),latest=parse(latestVersion);
       if(!current||!latest)throw new Error("Unsupported release version format.");
       const updateAvailable=latest[0]>current[0]||(latest[0]===current[0]&&latest[1]>current[1])||(latest[0]===current[0]&&latest[1]===current[1]&&latest[2]>current[2]);
-      const releaseUrl=typeof release.html_url==="string"&&/^https:\/\/github\\.com\/DontikDev\/dontik-macros\/releases\/tag\//.test(release.html_url)?release.html_url:"https://github.com/DontikDev/dontik-macros/releases";
+      const releaseUrl=typeof release.html_url==="string"&&release.html_url.startsWith("https://github.com/DontikDev/dontik-macros/releases/tag/")?release.html_url:"https://github.com/DontikDev/dontik-macros/releases";
       return {currentVersion,updateAvailable,latestVersion,releaseUrl,notes:String(release.body||"").slice(0,4000),error:null};
     }catch(error){return {currentVersion,updateAvailable:false,latestVersion:null,releaseUrl:null,notes:"",error:error instanceof Error?error.message:"Update check failed"};}
   });
   ipcMain.handle("app:open-release",async(_event,url:string)=>{
-    if(typeof url!=="string"||!/^https:\/\/github\\.com\/DontikDev\/dontik-macros\/releases(?:\/|$)/.test(url))throw new Error("Invalid update link.");
+    if(typeof url!=="string"||!(url==="https://github.com/DontikDev/dontik-macros/releases"||url.startsWith("https://github.com/DontikDev/dontik-macros/releases/")))throw new Error("Invalid update link.");
     await shell.openExternal(url);return {ok:true};
   });
   ipcMain.handle("macro:start",(_e,payload)=>{const result=startMacro(payload);mainWindow?.webContents.send("macro:started","Manual run");return result;});

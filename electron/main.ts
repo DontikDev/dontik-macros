@@ -44,7 +44,7 @@ async function getLatestRelease(): Promise<{ version: string; url: string } | nu
   return { version, url };
 }
 
-function showUpdateRequiredWindow(latestVersion: string | null, releaseUrl: string | null, verificationError: string | null) {
+function showUpdateRequiredWindow(latestVersion: string | null, releaseUrl: string | null) {
   const win = new BrowserWindow({
     width: 560, height: 430, minWidth: 560, maxWidth: 560, minHeight: 430, maxHeight: 430,
     title: "Dontik Macros — Update required", backgroundColor: "#080b0a",
@@ -587,12 +587,12 @@ if (gotTheLock) app.whenReady().then(async()=>{
   catch (error) { verificationError = error instanceof Error ? error.message : "Version check failed"; }
 
   if (latestRelease && compareVersions(app.getVersion(), latestRelease.version) < 0) {
-    showUpdateRequiredWindow(latestRelease.version, latestRelease.url, null);
+    showUpdateRequiredWindow(latestRelease.version, latestRelease.url);
     app.on("activate", () => { const win = BrowserWindow.getAllWindows()[0]; if (win) { win.show(); win.focus(); } });
     return;
   }
   if (verificationError) {
-    showUpdateRequiredWindow(null, null, verificationError);
+    showUpdateRequiredWindow(null, null);
     app.on("activate", () => { const win = BrowserWindow.getAllWindows()[0]; if (win) { win.show(); win.focus(); } });
     return;
   }

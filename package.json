@@ -31,6 +31,6 @@
     "wait-on": "^8.0.1",
     "@types/node": "^22.10.5"
   },
-  "author": "Dontik Software",
+  "author": "DontikDev",
   "copyright": "Copyright © 2026 Dontik Software"
 }

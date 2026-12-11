@@ -1,42 +1,80 @@
-# Dontik Macros — Windows desktop app
+# Dontik Macros
 
-## What is implemented in this build
+**Dontik Macros** — настольное приложение для Windows, которое позволяет создавать и запускать клавиатурные макросы, назначать им горячие клавиши и управлять ими через Telegram или Discord.
 
-### Macro engine
-- Windows key injection using the built-in Windows `keybd_event` API via a short PowerShell host.
-- Ordered key-tap actions with per-action millisecond delays.
-- One-shot and repeat-until-stopped modes.
-- Stop button and stop-on-app-exit behavior.
-- Global trigger shortcuts use one selected key without modifier combinations.
-- Up to 500 actions per macro; supported keys are validated before execution.
+- **Текущая версия исходников:** 1.1.2
+- **Платформа:** Windows 10/11, x64
+- **Издатель в метаданных приложения:** Dontik Software
 
-- Static color, breathing, rainbow cycle and rainbow-wave software effects.
-- Brightness and animation speed controls.
+## Возможности
 
-### Profiles
-- Macro and lighting settings are saved as JSON in the app's per-user data folder.
+### Клавиатурные макросы
+- Создание последовательностей нажатий клавиш.
+- Настройка задержки в миллисекундах после каждого действия.
+- Режим однократного выполнения и режим повтора до остановки.
+- Запуск и остановка макроса назначенной одиночной клавишей.
+- Остановка выполняющегося макроса кнопкой в приложении.
+- До 500 действий в одном макросе.
+- Проверка поддерживаемых клавиш перед выполнением.
 
-## Build one offline installer
+### Горячие клавиши
+- Назначение отдельной клавиши для запуска/переключения макроса.
+- Для работы глобальных горячих клавиш приложение должно быть запущено; его можно свернуть.
+- Повторный запуск приложения не открывает второе окно: активируется уже запущенный экземпляр.
 
-On Windows 10/11 x64, install Node.js 20 LTS on the build computer and double-click `BUILD-EXE.bat`. The script downloads the bundled runtimes before packaging.
+### Подсветка и оформление
+- Программные эффекты: статичный цвет, плавное дыхание, радужный цикл и радужная волна.
+- Настройка яркости и скорости анимации.
 
+> Эффекты подсветки зависят от подключённого и поддерживаемого оборудования и настроенного окружения OpenRGB.
 
-The installer will run the VC++ redistributable if it is missing, then install Dontik Macros. It creates Start Menu and desktop shortcuts.
+### Профили и настройки
+- Параметры макросов и подсветки сохраняются локально в профиле текущего пользователя Windows.
 
-## Important hardware and security limits
+### Управление через Telegram и Discord
+Можно подключить собственного Telegram- или Discord-бота, привязать аккаунт и запускать/останавливать созданные в приложении макросы удалённо.
 
+Инструкции по настройке: [REMOTE-CONTROL.md](REMOTE-CONTROL.md).
 
-Macro key injection may be blocked by some games, anti-cheat systems, secure desktops, or elevated applications. The macro engine is for ordinary desktop/gameplay automation and does not bypass those protections.
+## Сборка для Windows
 
+Для сборки установщика требуется компьютер с Windows 10/11 x64 и установленный **Node.js 20 LTS**.
 
+1. Скачайте или клонируйте этот репозиторий.
+2. Откройте папку проекта в Windows.
+3. Запустите файл `BUILD-EXE.bat`.
+4. Дождитесь завершения подготовки зависимостей и сборки.
 
-## Remote bot control and single-key triggers
-See [REMOTE-CONTROL.md](REMOTE-CONTROL.md) for Telegram and Discord setup, account pairing, and bot menus. Macro hotkeys now use one selected key without Ctrl+Alt.
+Также доступны команды npm:
 
+```bash
+npm install
+npm run build
+```
 
-### Single-key trigger fix (0.4.3)
-Windows global triggers are registered as standalone keys without Ctrl/Alt modifiers using the native RegisterHotKey API. Keep the Dontik Macros desktop app running (it may be minimized) for triggers to work.
+Сценарий `BUILD-EXE.bat` подготавливает необходимые runtime-компоненты перед упаковкой. Сборка создаёт установщик Windows с помощью electron-builder.
 
+## Ограничения и безопасность
 
-### Toggle a macro with one key
-Set the macro's Start key and Stop key to the same key. First press starts it; the next press stops it. If the macro is a one-shot sequence, the next press after it finishes starts it again.
+- Некоторые игры, античиты, защищённые рабочие столы и приложения, запущенные с повышенными правами, могут блокировать синтетические нажатия клавиш.
+- Dontik Macros не обходит античиты и системные механизмы защиты.
+- Боты Telegram и Discord могут запускать и останавливать существующие макросы, но не предназначены для удалённого редактирования профилей и макросов.
+- Для подключения ботов используются токены, которые приложение хранит с применением Electron `safeStorage` в профиле текущего пользователя Windows.
+- Не публикуйте токены ботов, пароли, приватные ключи и другие секреты в репозитории или issue.
+
+## Структура проекта
+
+- `src/` — интерфейс приложения на React и TypeScript.
+- `electron/` — основная логика Electron и интеграции с Windows.
+- `public/` — публичные ресурсы интерфейса.
+- `build/` — ресурсы и настройки установщика.
+- `scripts/` — вспомогательные сценарии сборки.
+- `REMOTE-CONTROL.md` — инструкция по подключению Telegram и Discord.
+
+## История изменений
+
+История версий находится в файле [CHANGELOG.md](CHANGELOG.md).
+
+## Обратная связь
+
+Если вы нашли ошибку или хотите предложить улучшение, создайте [Issue в GitHub](https://github.com/DontikDev/dontik-macros/issues).

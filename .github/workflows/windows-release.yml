@@ -19,12 +19,19 @@ jobs:
     runs-on: windows-latest
     steps:
       - name: Checkout source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
-          node-version: 20
+          node-version: 24
+
+      - name: Verify checked-out revision
+        shell: pwsh
+        run: |
+          git log -1 --format=%H
+          $line = (Get-Content src/ui/App.tsx)[126]
+          if ($line.Contains("\\n")) { throw "App.tsx still contains escaped newline characters on line 127" }
 
       - name: Install dependencies
         run: npm install

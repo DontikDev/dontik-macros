@@ -38,7 +38,7 @@ async function getLatestRelease(): Promise<{ version: string; url: string } | nu
   if (!response.ok) throw new Error(`GitHub returned HTTP ${response.status}`);
   const release = await response.json() as { tag_name?: string; html_url?: string };
   const version = String(release.tag_name || "").replace(/^v/i, "");
-  if (!/^\\d+\\.\\d+\\.\\d+$/.test(version)) throw new Error("Invalid latest release tag.");
+  if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error("Invalid latest release tag.");
   const url = typeof release.html_url === "string" && release.html_url.startsWith(RELEASES_PAGE + "/")
     ? release.html_url : RELEASES_PAGE;
   return { version, url };
@@ -65,10 +65,10 @@ function showUpdateRequiredWindow(latestVersion: string | null, releaseUrl: stri
     : `<button id="retry">Повторить проверку</button>`;
   const script = outdated
     ? `document.getElementById("update").addEventListener("click",()=>window.dontik.openRelease(${JSON.stringify(releaseUrl || RELEASES_PAGE)}));`
-    : `document.getElementById("retry").addEventListener("click",()=>location.reload());`;
+    : `document.getElementById("retry").addEventListener("click",async()=>{const b=document.getElementById("retry");b.disabled=true;b.textContent="Проверяем…";const r=await window.dontik.retryVersionCheck();if(!r.ok){b.disabled=false;b.textContent="Повторить проверку";document.getElementById("message").textContent=r.outdated?"Доступна новая версия "+r.latestVersion+". Установите обновление.":"Не удалось проверить версию. Проверьте подключение к интернету и попробуйте снова.";}});`;
   const html = `<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title>
   <style>*{box-sizing:border-box}body{margin:0;height:100vh;background:#080b0a;color:#f3f5f3;font:15px Segoe UI,Arial,sans-serif;display:grid;place-items:center}.card{width:100%;padding:42px;text-align:center}.mark{font-size:42px;color:#83ff65;font-weight:800;letter-spacing:-4px}.tag{margin:22px 0 10px;color:#83ff65;font-size:11px;letter-spacing:3px;font-weight:700}h1{font-size:26px;margin:0 0 14px}p{color:#a6ada8;line-height:1.65;margin:0 auto 28px;max-width:440px}button{border:0;border-radius:10px;background:#83ff65;color:#071006;font-weight:800;font-size:14px;padding:14px 22px;cursor:pointer}button:hover{filter:brightness(1.08)}.foot{margin-top:22px;color:#68716b;font-size:11px}</style>
-  <body><main class="card"><div class="mark">𝓓𝓜</div><div class="tag">DONTIK MACROS</div><h1>${title}</h1><p>${message}</p>${button}<div class="foot">Окно нельзя закрыть до выполнения обязательного действия.</div></main><script>${script}</script></body></html>`;
+  <body><main class="card"><div class="mark">𝓓𝓜</div><div class="tag">DONTIK MACROS</div><h1>${title}</h1><p id="message">${message}</p>${button}<div class="foot">Окно нельзя закрыть до выполнения обязательного действия.</div></main><script>${script}</script></body></html>`;
   void win.loadURL("data:text/html;charset=utf-8," + encodeURIComponent(html));
   return win;
 }
@@ -547,6 +547,23 @@ if (gotTheLock) app.whenReady().then(async()=>{
   ipcMain.handle("app:open-release",async(_event,url:string)=>{
     if(typeof url!=="string"||!(url==="https://github.com/DontikDev/dontik-macros/releases"||url.startsWith("https://github.com/DontikDev/dontik-macros/releases/")))throw new Error("Invalid update link.");
     await shell.openExternal(url);return {ok:true};
+  });
+  ipcMain.handle("app:retry-version-check", async () => {
+    try {
+      const latest = await getLatestRelease();
+      if (latest && compareVersions(app.getVersion(), latest.version) < 0) {
+        return { ok: false, outdated: true, latestVersion: latest.version, releaseUrl: latest.url };
+      }
+      const lockedWindow = mainWindow;
+      if (lockedWindow && !lockedWindow.isDestroyed()) lockedWindow.destroy();
+      mainWindow = null;
+      await remoteControl.load();
+      await remoteControl.restart();
+      createWindow();
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Version check failed" };
+    }
   });
   ipcMain.handle("macro:start",(_e,payload)=>{const result=startMacro(payload);mainWindow?.webContents.send("macro:started","Manual run");return result;});
   ipcMain.handle("macro:stop",()=>stopMacro());

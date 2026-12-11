@@ -124,9 +124,17 @@ export default function App() {
   const [discordAppId,setDiscordAppId]=useState("");
   const [remoteStatus,setRemoteStatus]=useState({telegram:false,discord:false,telegramUsers:[] as string[],discordUsers:[] as string[]});
   const [pairCode,setPairCode]=useState("");
-  const [lastSaved, setLastSaved] = useState("");
+  const [lastSaved, setLastSaved] = useState("");\n  const [updateInfo,setUpdateInfo]=useState<{currentVersion:string;updateAvailable:boolean;latestVersion:string|null;releaseUrl:string|null;notes:string;error:string|null}|null>(null);\n  const [checkingUpdates,setCheckingUpdates]=useState(false);
   const current = macros.find(m => m.id === activeMacro) ?? macros[0];
   useEffect(() => {
+  const checkForUpdates = async () => {
+    if (!window.dontik?.checkUpdates) return;
+    setCheckingUpdates(true);
+    try { setUpdateInfo(await window.dontik.checkUpdates()); }
+    catch (error) { setUpdateInfo({currentVersion:"1.1.3",updateAvailable:false,latestVersion:null,releaseUrl:null,notes:"",error:error instanceof Error?error.message:"Не удалось проверить обновления"}); }
+    finally { setCheckingUpdates(false); }
+  };
+  useEffect(() => { void checkForUpdates(); }, []);
     if (!capturingKey) return;
     const onKeyDown = (event: KeyboardEvent) => {
       event.preventDefault();
@@ -427,6 +435,7 @@ export default function App() {
         </section>}
         {section==="Settings"&&<section className="panel settings-panel">
           <div className="panel-head"><div><span className="section-kicker">{t("PREFERENCES","ПАРАМЕТРЫ")}</span><h2>{t("Application settings","Настройки приложения")}</h2></div></div>
+          <div className="update-check-panel"><div className="update-check-copy"><b>{t("Application updates","Обновления приложения")}</b><small>{updateInfo?.updateAvailable?t(`Version ${updateInfo.latestVersion} is available. You have ${updateInfo.currentVersion}.`,`Доступна версия ${updateInfo.latestVersion}. Установлена версия ${updateInfo.currentVersion}.`):updateInfo?.error?t("Could not check for updates. Check your internet connection and try again.","Не удалось проверить обновления. Проверь подключение к интернету и попробуй снова."):updateInfo?t(`You are using the latest version (${updateInfo.currentVersion}).`,`Установлена последняя версия (${updateInfo.currentVersion}).`):t("Checking the latest version…","Проверяем последнюю версию…")}</small>{updateInfo?.updateAvailable&&<small>{t("The release page contains the installer and update notes.","На странице релиза находятся установщик и описание изменений.")}</small>}</div><div className="update-check-actions">{updateInfo?.updateAvailable&&updateInfo.releaseUrl&&<button className="primary-button" onClick={()=>void window.dontik?.openRelease(updateInfo.releaseUrl!)}>{t("Download update","Скачать обновление")}</button>}<button className="subtle-button" disabled={checkingUpdates} onClick={()=>void checkForUpdates()}>{checkingUpdates?t("Checking…","Проверяем…"):t("Check for updates","Проверить обновления")}</button></div></div>
           <div className="settings-option language-setting"><div><b>{t("Application language", "Язык приложения")}</b><small>{t("Choose the language used across Dontik Macros.", "Выберите язык интерфейса Dontik Macros.")}</small></div><select className="select-control language-select" value={language} onChange={e=>setLanguage(e.target.value as "en" | "ru")}><option value="en">English</option><option value="ru">Русский</option></select></div>
           <div className="theme-editor">
             <div className="theme-editor-heading"><div><b>{t("Interface color","Цвет интерфейса")}</b><small>{t("Choose an accent color for buttons, highlights and keyboard selection.","Выберите акцентный цвет кнопок, подсветки и выбранных клавиш.")}</small></div><span className="theme-color-chip" style={{background:gradientEnabled?`linear-gradient(110deg,${accentColor},${accentEnd})`:accentColor}}/></div>

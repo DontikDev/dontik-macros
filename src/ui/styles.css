@@ -812,3 +812,4 @@ button:not(:disabled):hover,.keycap2d:hover{border-color:#a9ff91!important;box-s
 .app-shell{position:relative;isolation:isolate}
 .app-shell>.custom-floating-images,.app-shell>.background-effects{z-index:0}
 .app-shell>.sidebar,.app-shell>.main-area{position:relative;z-index:1}
+\n.update-check-panel{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin:14px 0;padding:14px 16px;border:1px solid color-mix(in srgb,var(--accent) 38%,#ffffff18);border-radius:12px;background:color-mix(in srgb,var(--accent) 7%,#101612)}.update-check-copy{display:flex;flex-direction:column;gap:5px;min-width:220px;flex:1}.update-check-copy b{font-size:13px;color:var(--text,#edf5ef)}.update-check-copy small{font-size:11px;line-height:1.45;color:var(--muted,#aab5b0)}.update-check-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.update-check-actions button:disabled{opacity:.55;cursor:wait}\n

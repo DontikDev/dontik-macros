@@ -1,5 +1,5 @@
 
-import { app, BrowserWindow, ipcMain, globalShortcut } from "electron";
+import { app, BrowserWindow, ipcMain, globalShortcut, shell } from "electron";
 import path from "node:path";
 import fs from "node:fs/promises";
 import net from "node:net";
@@ -469,6 +469,26 @@ function createWindow() {
   else win.loadFile(path.join(__dirname,"../dist/index.html"));
 }
 if (gotTheLock) app.whenReady().then(async()=>{
+  ipcMain.handle("app:check-updates", async () => {
+    const currentVersion=app.getVersion();
+    try {
+      const response=await fetch("https://api.github.com/repos/DontikDev/dontik-macros/releases/latest",{headers:{"Accept":"application/vnd.github+json","User-Agent":"Dontik-Macros"},signal:AbortSignal.timeout(8000)});
+      if(response.status===404)return {currentVersion,updateAvailable:false,latestVersion:null,releaseUrl:null,notes:"",error:null};
+      if(!response.ok)throw new Error(`GitHub returned HTTP ${response.status}`);
+      const release=await response.json() as {tag_name?:string;html_url?:string;body?:string};
+      const latestVersion=String(release.tag_name||"").replace(/^v/i,"");
+      const parse=(v:string)=>{const m=v.match(/^(\\d+)\\.(\\d+)\\.(\\d+)(?:[-+].*)?$/);return m?m.slice(1,4).map(Number):null;};
+      const current=parse(currentVersion),latest=parse(latestVersion);
+      if(!current||!latest)throw new Error("Unsupported release version format.");
+      const updateAvailable=latest[0]>current[0]||(latest[0]===current[0]&&latest[1]>current[1])||(latest[0]===current[0]&&latest[1]===current[1]&&latest[2]>current[2]);
+      const releaseUrl=typeof release.html_url==="string"&&/^https:\\/\\/github\\.com\\/DontikDev\\/dontik-macros\\/releases\\/tag\\//.test(release.html_url)?release.html_url:"https://github.com/DontikDev/dontik-macros/releases";
+      return {currentVersion,updateAvailable,latestVersion,releaseUrl,notes:String(release.body||"").slice(0,4000),error:null};
+    }catch(error){return {currentVersion,updateAvailable:false,latestVersion:null,releaseUrl:null,notes:"",error:error instanceof Error?error.message:"Update check failed"};}
+  });
+  ipcMain.handle("app:open-release",async(_event,url:string)=>{
+    if(typeof url!=="string"||!/^https:\\/\\/github\\.com\\/DontikDev\\/dontik-macros\\/releases(?:\\/|$)/.test(url))throw new Error("Invalid update link.");
+    await shell.openExternal(url);return {ok:true};
+  });
   ipcMain.handle("macro:start",(_e,payload)=>{const result=startMacro(payload);mainWindow?.webContents.send("macro:started","Manual run");return result;});
   ipcMain.handle("macro:stop",()=>stopMacro());
   ipcMain.handle("macro:bind",(_e,macros:BoundMacro[])=>{currentBoundMacros=Array.isArray(macros)?macros:[];return registerMacroHotkeys(currentBoundMacros);});

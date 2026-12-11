@@ -2,7 +2,7 @@
 export {};
 declare global {
   interface Window {
-    dontik?: {
+    dontik?: {\n      checkUpdates():Promise<{currentVersion:string;updateAvailable:boolean;latestVersion:string|null;releaseUrl:string|null;notes:string;error:string|null}>;\n      openRelease(url:string):Promise<{ok:boolean}>;
       startMacro(payload:{actions:{key:string;delayMs:number}[];loop:boolean;loopDelayMs:number}):Promise<{ok:boolean}>;
       stopMacro():Promise<{ok:boolean}>;
       onMacroStopped(callback:()=>void):()=>void;

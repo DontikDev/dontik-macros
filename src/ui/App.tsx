@@ -338,6 +338,7 @@ export default function App() {
   async function stopMacro() {
     try { await window.dontik?.stopMacro(); } catch {}
     setRunning(false); setNotice("Macro stopped");
+    playMacroSound("deactivate");
   }
   async function saveRemoteBots(){
     try{const r=await window.dontik?.remoteConfigure({telegramToken,discordToken,discordAppId});if(r)setRemoteStatus(r);setTelegramToken("");setDiscordToken("");const masks=await window.dontik?.remoteMaskedConfig();if(masks)setSavedBotMasks(masks);setNotice(t("Bot settings saved. Connecting…","Настройки ботов сохранены. Подключение выполняется."));}

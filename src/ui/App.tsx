@@ -134,7 +134,7 @@ export default function App() {
     if (!window.dontik?.checkUpdates) return;
     setCheckingUpdates(true);
     try { setUpdateInfo(await window.dontik.checkUpdates()); }
-    catch (error) { setUpdateInfo({currentVersion:"1.1.6",updateAvailable:false,latestVersion:null,releaseUrl:null,notes:"",error:error instanceof Error?error.message:t("Could not check for updates","Не удалось проверить обновления")}); }
+    catch (error) { setUpdateInfo({currentVersion:"1.1.7",updateAvailable:false,latestVersion:null,releaseUrl:null,notes:"",error:error instanceof Error?error.message:t("Could not check for updates","Не удалось проверить обновления")}); }
     finally { setCheckingUpdates(false); }
   };
   useEffect(() => { void checkForUpdates(); }, []);

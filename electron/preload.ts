@@ -1,6 +1,15 @@
 
 import { contextBridge, ipcRenderer } from "electron";
 contextBridge.exposeInMainWorld("dontik", {
+  authBegin: () => ipcRenderer.invoke("auth:begin"),
+  authTakeCallback: () => ipcRenderer.invoke("auth:take-callback"),
+  authExchange: (code:string) => ipcRenderer.invoke("auth:exchange",code),
+  authMe: () => ipcRenderer.invoke("auth:me"),
+  authLogout: () => ipcRenderer.invoke("auth:logout"),
+  authAdminUsers: (q:string,role:string) => ipcRenderer.invoke("auth:admin-users",q,role),
+  authAdminRole: (discordId:string,role:string) => ipcRenderer.invoke("auth:admin-role",discordId,role),
+  authAdminBlock: (discordId:string,blocked:boolean) => ipcRenderer.invoke("auth:admin-block",discordId,blocked),
+  onAuthCallback: (callback:()=>void) => { const listener=()=>callback(); ipcRenderer.on("auth:callback",listener); return ()=>ipcRenderer.removeListener("auth:callback",listener); },
   checkUpdates: () => ipcRenderer.invoke("app:check-updates"),
   openRelease: (url: string) => ipcRenderer.invoke("app:open-release",url),
   retryVersionCheck: () => ipcRenderer.invoke("app:retry-version-check"),

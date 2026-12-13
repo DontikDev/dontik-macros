@@ -195,7 +195,7 @@ app.post("/auth/exchange", asyncRoute(async (req, res) => {
 }));
 
 function publicUser(user: UserRow) {
-  return { discordId: user.discord_id, username: user.username, globalName: user.global_name, avatarUrl: user.avatar_url, role: user.role, createdAt: user.created_at, lastLoginAt: user.last_login_at, lastSeenAt: user.last_seen_at };
+  return { discordId: user.discord_id, username: user.username, globalName: user.global_name, avatarUrl: user.avatar_url, role: user.role, isBlocked: user.is_blocked, createdAt: user.created_at, lastLoginAt: user.last_login_at, lastSeenAt: user.last_seen_at };
 }
 app.get("/api/me", authenticate, asyncRoute(async (req: AuthedRequest, res) => {
   await pool.query("UPDATE public.app_sessions SET last_seen_at=NOW() WHERE token_hash=$1", [sha((req.header("authorization") || "").slice(7))]);

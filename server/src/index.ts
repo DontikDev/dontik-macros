@@ -118,7 +118,7 @@ function requireAdmin(req: AuthedRequest, res: Response, next: NextFunction) {
   if (!req.appUser || req.appUser.role !== "admin") return res.status(403).json({ error: "admin_required" });
   next();
 }
-const adminOnly = [authenticate, requireAdmin] as const;
+const adminOnly = [authenticate, requireAdmin];
 
 app.get("/health", (_req, res) => res.json({ ok: true, service: "dontik-macros-api" }));
 

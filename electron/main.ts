@@ -6,6 +6,8 @@ import net from "node:net";
 import { spawn, ChildProcess } from "node:child_process";
 import { RemoteControl, RemoteMacro } from "./remote-control";
 
+if (process.platform === "win32") app.setAppUserModelId("com.dontiksoftware.dontikmacros");
+
 type MacroAction = { key: string; delayMs: number };
 type MacroPayload = { actions: MacroAction[]; loop: boolean; loopDelayMs: number };
 let macroProcess: ChildProcess | null = null;
@@ -44,33 +46,6 @@ async function getLatestRelease(): Promise<{ version: string; url: string } | nu
   return { version, url };
 }
 
-function showUpdateRequiredWindow(latestVersion: string | null, releaseUrl: string | null) {
-  const win = new BrowserWindow({
-    width: 560, height: 430, minWidth: 560, maxWidth: 560, minHeight: 430, maxHeight: 430,
-    title: "Dontik Macros — Update required", backgroundColor: "#080b0a",
-    autoHideMenuBar: true, frame: true, resizable: false, minimizable: true,
-    maximizable: false, closable: true, alwaysOnTop: true,
-    webPreferences: { preload: path.join(__dirname, "preload.js"), contextIsolation: true, nodeIntegration: false, sandbox: true }
-  });
-  mainWindow = win;
-  win.webContents.on("will-navigate", event => event.preventDefault());
-  const outdated = !!latestVersion;
-  const title = outdated ? "Обязательное обновление" : "Требуется подключение к интернету";
-  const message = outdated
-    ? `Установлена устаревшая версия Dontik Macros (${app.getVersion()}). Для продолжения необходимо установить последнюю версию ${latestVersion}.`
-    : "Не удалось проверить версию приложения. Подключитесь к интернету и повторите проверку, чтобы продолжить.";
-  const button = outdated
-    ? `<button id="update">Скачать обновление ${latestVersion}</button>`
-    : `<button id="retry">Повторить проверку</button>`;
-  const script = outdated
-    ? `document.getElementById("update").addEventListener("click",()=>window.dontik.openRelease(${JSON.stringify(releaseUrl || RELEASES_PAGE)}));`
-    : `document.getElementById("retry").addEventListener("click",async()=>{const b=document.getElementById("retry");b.disabled=true;b.textContent="Проверяем…";const r=await window.dontik.retryVersionCheck();if(!r.ok){b.disabled=false;b.textContent="Повторить проверку";document.getElementById("message").textContent=r.outdated?"Доступна новая версия "+r.latestVersion+". Установите обновление.":"Не удалось проверить версию. Проверьте подключение к интернету и попробуйте снова.";}});`;
-  const html = `<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title>
-  <style>*{box-sizing:border-box}body{margin:0;height:100vh;background:#080b0a;color:#f3f5f3;font:15px Segoe UI,Arial,sans-serif;display:grid;place-items:center}.card{width:100%;padding:42px;text-align:center}.mark{font-size:42px;color:#83ff65;font-weight:800;letter-spacing:-4px}.tag{margin:22px 0 10px;color:#83ff65;font-size:11px;letter-spacing:3px;font-weight:700}h1{font-size:26px;margin:0 0 14px}p{color:#a6ada8;line-height:1.65;margin:0 auto 28px;max-width:440px}button{border:0;border-radius:10px;background:#83ff65;color:#071006;font-weight:800;font-size:14px;padding:14px 22px;cursor:pointer}button:hover{filter:brightness(1.08)}.foot{margin-top:22px;color:#68716b;font-size:11px}</style>
-  <body><main class="card"><div class="mark">𝓓𝓜</div><div class="tag">DONTIK MACROS</div><h1>${title}</h1><p id="message">${message}</p>${button}<div class="foot">Вы можете закрыть приложение и установить обновление позже.</div></main><script>${script}</script></body></html>`;
-  void win.loadURL("data:text/html;charset=utf-8," + encodeURIComponent(html));
-  return win;
-}
 
 // Allow only one running instance. A second launch activates the existing window.
 const gotTheLock = app.requestSingleInstanceLock();
@@ -597,22 +572,8 @@ if (gotTheLock) app.whenReady().then(async()=>{
     const file=path.join(dir,`${safe}.json`);
     return JSON.parse(await fs.readFile(file,"utf8"));
   });
-  let latestRelease: { version: string; url: string } | null = null;
-  let verificationError: string | null = null;
-  try { latestRelease = await getLatestRelease(); }
-  catch (error) { verificationError = error instanceof Error ? error.message : "Version check failed"; }
-
-  if (latestRelease && compareVersions(app.getVersion(), latestRelease.version) < 0) {
-    showUpdateRequiredWindow(latestRelease.version, latestRelease.url);
-    app.on("activate", () => { const win = BrowserWindow.getAllWindows()[0]; if (win) { win.show(); win.focus(); } });
-    return;
-  }
-  if (verificationError) {
-    showUpdateRequiredWindow(null, null);
-    app.on("activate", () => { const win = BrowserWindow.getAllWindows()[0]; if (win) { win.show(); win.focus(); } });
-    return;
-  }
-
+  // Updates are optional: never block the main application while checking GitHub.
+  // The renderer displays a dismissible reminder after the main window is ready.
   await remoteControl.load();
   await remoteControl.restart();
   createWindow();

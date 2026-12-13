@@ -1,3 +1,10 @@
+# 1.1.9
+
+- Added a Schedule section with multiple independent entries.
+- Each entry can select a macro, local time, weekdays (or every day), and enabled state.
+- Schedules are saved with the local workspace and use the computer's local clock/time zone.
+- Scheduled runs are skipped while the app is closed or the computer is off.
+
 # v1.1.2
 - Enforced a single running application instance.
 - Launching the app again activates and focuses the already-open window instead of opening a duplicate.

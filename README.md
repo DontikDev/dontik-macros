@@ -56,3 +56,8 @@
 ## Обратная связь
 
 Если вы нашли ошибку или хотите предложить улучшение, создайте [Issue в GitHub](https://github.com/DontikDev/dontik-macros/issues).
+
+
+## Сборка установщика Windows
+
+Инструкция для автоматической локальной сборки находится в [README-BUILD-RU.md](README-BUILD-RU.md). Для сборки запустите `BUILD_INSTALLER.bat` на Windows 10/11 x64 с установленным Node.js LTS.

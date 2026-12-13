@@ -1,6 +1,6 @@
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from "react";
-import { Activity, AudioWaveform, Command, Keyboard, Layers3, Plus, Search, Settings2, Sparkles, Zap, Play, Repeat2, CircleStop, Save, Trash2, ChevronDown, Monitor, CheckCircle2, Download, Upload } from "lucide-react";
+import { Activity, AudioWaveform, Command, Keyboard, Layers3, Plus, Search, Settings2, Sparkles, Zap, Play, Repeat2, CircleStop, Save, Trash2, ChevronDown, Monitor, CheckCircle2, Download, Upload, AlarmClock, Clock, } from "lucide-react";
 import Keyboard2D from "./Keyboard2D";
 
 type Action = { key: string; delayMs: number };
@@ -12,14 +12,17 @@ const initialMacros: Macro[] = [
 ];
 const keyOptions = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "SPACE", "ENTER", "TAB", "ESC", "BACKSPACE", "SHIFT", "CTRL", "ALT", "WIN", "MENU", "CAPSLOCK", "PRINTSCREEN", "SCROLLLOCK", "PAUSE", "INSERT", "DELETE", "HOME", "END", "PAGEUP", "PAGEDOWN", "UP", "DOWN", "LEFT", "RIGHT", "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12", "F13", "F14", "F15", "F16", "F17", "F18", "F19", "F20", "F21", "F22", "F23", "F24", "NUMPAD0", "NUMPAD1", "NUMPAD2", "NUMPAD3", "NUMPAD4", "NUMPAD5", "NUMPAD6", "NUMPAD7", "NUMPAD8", "NUMPAD9", "NUMPAD_ADD", "NUMPAD_SUBTRACT", "NUMPAD_MULTIPLY", "NUMPAD_DIVIDE", "NUMPAD_DECIMAL", "NUMPAD_ENTER", "NUMPAD_SEPARATOR", "NUMLOCK", "PRINTSCREEN", "SCROLLLOCK", "PAUSE", "VOLUME_MUTE", "VOLUME_DOWN", "VOLUME_UP", "MEDIA_NEXT", "MEDIA_PREVIOUS", "MEDIA_STOP", "MEDIA_PLAY_PAUSE", "BROWSER_BACK", "BROWSER_FORWARD", "BROWSER_REFRESH", "BROWSER_STOP", "BROWSER_SEARCH", "BROWSER_FAVORITES", "BROWSER_HOME", "LAUNCH_MAIL", "LAUNCH_MEDIA", "LAUNCH_APP1", "LAUNCH_APP2", "~", "-", "=", "[", "]", "\\\\", ";", "'", ",", ".", "/", "[", "]", ";", "'", "`", ",", ".", "/", "\\", "ISO_EXTRA", "ABNT_C1", "ABNT_C2"];
 
+type ScheduleEntry = { id: number; macroId: number; time: string; days: number[]; enabled: boolean };
 type SavedWorkspace = {
   macros: Macro[];
   activeMacro: number;
   keyBindings: Record<string, number>;
   profileName: string;
+  schedules?: ScheduleEntry[];
 };
 const WORKSPACE_STORAGE_KEY = "dontik.workspace.v1";
 const PREFERENCES_STORAGE_KEY = "dontik.preferences.v1";
+const SCHEDULE_FIRED_STORAGE_KEY = "dontik.schedule-fired.v1";
 const CUSTOM_BG_DB = "dontik-custom-background";
 const CUSTOM_BG_STORE = "assets";
 function openCustomBgDb(): Promise<IDBDatabase> {
@@ -96,6 +99,8 @@ export default function App() {
   const [capturingKey, setCapturingKey] = useState<null | {kind:"action";index:number} | {kind:"trigger"}>(null);
   const [keyBindings, setKeyBindings] = useState<Record<string,number>>({E:1});
   const [macros, setMacros] = useState<Macro[]>(initialMacros);
+  const [schedules, setSchedules] = useState<ScheduleEntry[]>([]);
+  const scheduleLastFired = useRef<Record<string,string>>({});
   const [activeMacro, setActiveMacro] = useState(1);
   const [running, setRunning] = useState(false);
   const [query, setQuery] = useState("");
@@ -130,12 +135,20 @@ export default function App() {
   const [lastSaved, setLastSaved] = useState("");
   const [updateInfo,setUpdateInfo]=useState<{currentVersion:string;updateAvailable:boolean;latestVersion:string|null;releaseUrl:string|null;notes:string;error:string|null}|null>(null);
   const [checkingUpdates,setCheckingUpdates]=useState(false);
+  const [showUpdateReminder,setShowUpdateReminder]=useState(false);
   const current = macros.find(m => m.id === activeMacro) ?? macros[0];
   const checkForUpdates = async () => {
     if (!window.dontik?.checkUpdates) return;
     setCheckingUpdates(true);
-    try { setUpdateInfo(await window.dontik.checkUpdates()); }
-    catch (error) { setUpdateInfo({currentVersion:"1.1.8",updateAvailable:false,latestVersion:null,releaseUrl:null,notes:"",error:error instanceof Error?error.message:t("Could not check for updates","Не удалось проверить обновления")}); }
+    try {
+      const result = await window.dontik.checkUpdates();
+      setUpdateInfo(result);
+      if (result.updateAvailable && result.latestVersion) {
+        const ignoredVersion = window.localStorage.getItem("dontik-update-never-remind-version");
+        if (ignoredVersion !== result.latestVersion) setShowUpdateReminder(true);
+      }
+    }
+    catch (error) { setUpdateInfo({currentVersion:"1.1.9",updateAvailable:false,latestVersion:null,releaseUrl:null,notes:"",error:error instanceof Error?error.message:t("Could not check for updates","Не удалось проверить обновления")}); }
     finally { setCheckingUpdates(false); }
   };
   useEffect(() => { void checkForUpdates(); }, []);
@@ -229,7 +242,7 @@ export default function App() {
   }, [keyboardSoundEnabled, soundVolume]);
 
   useEffect(() => { document.documentElement.lang = language; setNotice(language === "ru" ? "Готово" : "Ready"); }, [language]);
-  const nav = [{ label: "Macros", title: t("Macros", "Макросы"), icon: Command }, { label: "Profiles", title: t("Profiles", "Профили"), icon: Layers3 }, { label: "Bots", title: t("Bots", "Боты"), icon: Activity }, ];
+  const nav = [{ label: "Macros", title: t("Macros", "Макросы"), icon: Command }, { label: "Profiles", title: t("Profiles", "Профили"), icon: Layers3 }, { label: "Bots", title: t("Bots", "Боты"), icon: Activity }, { label: "Schedule", title: t("Schedule", "Расписание"), icon: AlarmClock }, ];
   useEffect(() => {
     const saved = readWorkspace();
     if (saved) {
@@ -237,6 +250,7 @@ export default function App() {
       if (typeof saved.activeMacro === "number") setActiveMacro(saved.activeMacro);
       if (saved.keyBindings) setKeyBindings(saved.keyBindings);
       if (typeof saved.profileName === "string") setProfileName(saved.profileName);
+      if (Array.isArray(saved.schedules)) setSchedules(saved.schedules.filter((x:any)=>x && Number.isFinite(Number(x.id)) && Number.isFinite(Number(x.macroId)) && /^([01]\d|2[0-3]):[0-5]\d$/.test(String(x.time)) && Array.isArray(x.days)).map((x:any)=>({id:Number(x.id),macroId:Number(x.macroId),time:String(x.time),days:x.days.filter((d:any)=>Number.isInteger(d)&&d>=0&&d<=6),enabled:x.enabled!==false})));
     }
     try {
       const prefs = JSON.parse(localStorage.getItem(PREFERENCES_STORAGE_KEY) || "{}");
@@ -268,10 +282,10 @@ export default function App() {
     if (!settingsLoaded) return;
     localStorage.setItem(PREFERENCES_STORAGE_KEY, JSON.stringify({autoSave, keyboardSoundEnabled, soundVolume, language, accentColor, accentEnd, gradientEnabled, backgroundEffect, customBgCount, customBgSize, customBgSpeed}));
     if (!autoSave) return;
-    const snapshot: SavedWorkspace = {macros,activeMacro,keyBindings,profileName};
+    const snapshot: SavedWorkspace = {macros,activeMacro,keyBindings,profileName,schedules};
     localStorage.setItem(WORKSPACE_STORAGE_KEY, JSON.stringify(snapshot));
     setLastSaved(new Date().toLocaleTimeString());
-  }, [settingsLoaded,autoSave,keyboardSoundEnabled,soundVolume,language,accentColor,accentEnd,gradientEnabled,backgroundEffect,customBgImage,customBgCount,customBgSize,customBgSpeed,macros,activeMacro,keyBindings,profileName]);
+  }, [settingsLoaded,autoSave,keyboardSoundEnabled,soundVolume,language,accentColor,accentEnd,gradientEnabled,backgroundEffect,customBgImage,customBgCount,customBgSize,customBgSpeed,macros,activeMacro,keyBindings,profileName,schedules]);
   useEffect(() => window.dontik?.onRemoteMacrosUpdated((remoteMacros:any[]) => {
     if (!Array.isArray(remoteMacros)) return;
     setMacros(remoteMacros.map(m=>({...m,actions:Array.isArray(m.actions)?m.actions:[]})));
@@ -279,6 +293,28 @@ export default function App() {
   }), [language]);
   useEffect(() => window.dontik?.onMacroStopped(() => {setRunning(false);playMacroSound("deactivate");}), [soundVolume, keyboardSoundEnabled]);
   useEffect(() => window.dontik?.onMacroStarted((name) => {setRunning(true);setNotice(`${name} is running`);playMacroSound("activate");}), [soundVolume, keyboardSoundEnabled]);
+  useEffect(() => {
+    if (!settingsLoaded) return;
+    const checkSchedules = () => {
+      const now = new Date();
+      const hhmm = `${String(now.getHours()).padStart(2,"0")}:${String(now.getMinutes()).padStart(2,"0")}`;
+      const dateKey = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,"0")}-${String(now.getDate()).padStart(2,"0")}`;
+      for (const entry of schedules) {
+        if (!entry.enabled || entry.time !== hhmm || (entry.days.length > 0 && !entry.days.includes(now.getDay()))) continue;
+        // Include the configured time in the key: changing a schedule's time
+        // must allow it to fire again on the same day without restarting the app.
+        const firedKey = `${entry.id}:${entry.time}`;
+        if (scheduleLastFired.current[firedKey] === dateKey) continue;
+        scheduleLastFired.current[firedKey] = dateKey;
+        try { localStorage.setItem(SCHEDULE_FIRED_STORAGE_KEY, JSON.stringify(scheduleLastFired.current)); } catch {}
+        const scheduledMacro = macros.find(m=>m.id===entry.macroId);
+        if (scheduledMacro) void runMacro(scheduledMacro);
+      }
+    };
+    checkSchedules();
+    const timer = window.setInterval(checkSchedules, 1000);
+    return () => window.clearInterval(timer);
+  }, [settingsLoaded, schedules, macros]);
   useEffect(() => {
     window.dontik?.bindMacros(macros.map(m=>({id:m.id,name:m.name,triggerKey:m.triggerKey,enabled:m.enabled,actions:m.actions,mode:m.mode,loopDelayMs:m.loopDelayMs})))
       .then(result=>{if(result?.conflicts?.length)setNotice(`Hotkey already in use: ${result.conflicts.join(", ")}`);})
@@ -339,6 +375,19 @@ export default function App() {
     try { await window.dontik?.stopMacro(); } catch {}
     setRunning(false); setNotice("Macro stopped");
     playMacroSound("deactivate");
+  }
+  function addSchedule() {
+    const id = Math.max(0, ...schedules.map(item=>item.id)) + 1;
+    const target = current ?? macros[0];
+    if (!target) { setNotice(t("Create a macro first","Сначала создайте макрос")); return; }
+    setSchedules(prev=>[...prev,{id,macroId:target.id,time:"12:00",days:[],enabled:true}]);
+    setSection("Schedule");
+  }
+  function updateSchedule(id:number, patch:Partial<ScheduleEntry>) {
+    setSchedules(prev=>prev.map(item=>item.id===id?{...item,...patch}:item));
+  }
+  function deleteSchedule(id:number) {
+    setSchedules(prev=>prev.filter(item=>item.id!==id));
   }
   async function saveRemoteBots(){
     try{const r=await window.dontik?.remoteConfigure({telegramToken,discordToken,discordAppId});if(r)setRemoteStatus(r);setTelegramToken("");setDiscordToken("");const masks=await window.dontik?.remoteMaskedConfig();if(masks)setSavedBotMasks(masks);setNotice(t("Bot settings saved. Connecting…","Настройки ботов сохранены. Подключение выполняется."));}
@@ -411,7 +460,7 @@ export default function App() {
   }
 
   function saveLocalSettings() {
-    const snapshot: SavedWorkspace = {macros,activeMacro,keyBindings,profileName};
+    const snapshot: SavedWorkspace = {macros,activeMacro,keyBindings,profileName,schedules};
     localStorage.setItem(WORKSPACE_STORAGE_KEY, JSON.stringify(snapshot));
     localStorage.setItem(PREFERENCES_STORAGE_KEY, JSON.stringify({autoSave, language, accentColor, accentEnd, gradientEnabled, backgroundEffect, customBgCount, customBgSize, customBgSpeed}));
     setLastSaved(new Date().toLocaleTimeString());
@@ -459,9 +508,9 @@ export default function App() {
       <div className="sidebar-bottom"><div className="status-card"><span className="pulse-dot"/> {running?t("MACRO RUNNING","МАКРОС ВЫПОЛНЯЕТСЯ"):t("SYSTEM READY","СИСТЕМА ГОТОВА")} </div><button className="nav-item" onClick={()=>setSection("Settings")}><Settings2 size={17}/>{t("Settings", "Настройки")}</button></div>
     </aside>
     <main className="main-area">
-      <header className="topbar"><div className="breadcrumb">{t("Workspace", "Рабочая область")} <span>/</span> <b>{section==="Macros"?t("Macros","Макросы"):section==="Profiles"?t("Profiles","Профили"):section==="Bots"?t("Bots","Боты"):t("Settings","Настройки")}</b></div><div className="top-actions"><span className="device-status"><i/> {running?t("Macro active","Макрос активен"):t("Desktop engine ready","Приложение готово")}</span>{running&&<button className="danger-button top-stop-button" onClick={stopMacro}><CircleStop size={14}/> {t("Stop","Остановить")}</button>}<button className="avatar" aria-label={t("Dontik Macros","Dontik Macros")}>𝓓𝓜</button></div></header>
+      <header className="topbar"><div className="breadcrumb">{t("Workspace", "Рабочая область")} <span>/</span> <b>{section==="Macros"?t("Macros","Макросы"):section==="Profiles"?t("Profiles","Профили"):section==="Bots"?t("Bots","Боты"):section==="Schedule"?t("Schedule","Расписание"):t("Settings","Настройки")}</b></div><div className="top-actions"><span className="device-status"><i/> {running?t("Macro active","Макрос активен"):t("Desktop engine ready","Приложение готово")}</span>{running&&<button className="danger-button top-stop-button" onClick={stopMacro}><CircleStop size={14}/> {t("Stop","Остановить")}</button>}<button className="avatar" aria-label={t("Dontik Macros","Dontik Macros")}>𝓓𝓜</button></div></header>
       <div className="content">
-        <div className="page-heading"><div><div className="eyebrow"><Sparkles size={13}/> {t("PERSONAL CONTROL HUB","ЦЕНТР УПРАВЛЕНИЯ")}</div><h1>{section==="Macros"?t("Macro library","Библиотека макросов"):section==="Profiles"?t("Profiles","Профили"):section==="Bots"?t("Remote control","Удалённое управление"):t("Settings","Настройки")}</h1><p>{t("Build, tune and manage your keyboard actions.","Создавайте, настраивайте и управляйте действиями клавиатуры.")}</p></div><button className="primary-button" onClick={addMacro}><Plus size={16}/> {t("Create macro","Создать макрос")}</button></div>
+        <div className="page-heading"><div><div className="eyebrow"><Sparkles size={13}/> {t("PERSONAL CONTROL HUB","ЦЕНТР УПРАВЛЕНИЯ")}</div><h1>{section==="Macros"?t("Macro library","Библиотека макросов"):section==="Profiles"?t("Profiles","Профили"):section==="Bots"?t("Remote control","Удалённое управление"):section==="Schedule"?t("Scheduled actions","Запланированные действия"):t("Settings","Настройки")}</h1><p>{t("Build, tune and manage your keyboard actions.","Создавайте, настраивайте и управляйте действиями клавиатуры.")}</p></div><button className="primary-button" onClick={section==="Schedule"?addSchedule:addMacro}><Plus size={16}/> {section==="Schedule"?t("Add schedule","Добавить расписание"):t("Create macro","Создать макрос")}</button></div>
         {section==="Macros"&&<section className="panel editor-panel">
           <div className="macro-editor-head"><div className="searchbox"><Search size={16}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder={t("Search macros…","Поиск макросов…")}/></div><div className="editor-actions"><button className="subtle-button" onClick={exportMacros}><Download size={14}/> {t("Export","Экспорт")}</button><button className="subtle-button" onClick={()=>importFileRef.current?.click()}><Upload size={14}/> {t("Import","Импорт")}</button><input ref={importFileRef} type="file" accept=".json,application/json" style={{display:"none"}} onChange={e=>importMacros(e.target.files?.[0])}/><button className="subtle-button" onClick={addMacro}><Plus size={14}/> {t("New macro","Новый макрос")}</button>{running?<button className="danger-button" onClick={stopMacro}><CircleStop size={15}/> {t("Stop macro","Остановить макрос")}</button>:<button className="primary-button" disabled={!current?.actions.length} onClick={()=>current&&runMacro(current)}><Play size={14}/> {t("Run macro","Запустить макрос")}</button>}</div></div>
           <div className="macro-editor-layout">
@@ -482,6 +531,19 @@ export default function App() {
               <div className="macro-footer-actions"><span className="muted-hint">{t("Actions are sent to Windows as key taps.","Действия отправляются в Windows как нажатия клавиш.")}</span>{running?<button className="danger-button" onClick={stopMacro}><CircleStop size={15}/> {t("Stop","Остановить")}</button>:<button className="primary-button" disabled={!current.actions.length} onClick={()=>runMacro(current)}><Play size={14}/> {t("Run this macro","Запустить этот макрос")}</button>}</div>
             </div>}
           </div>
+        </section>}
+        {section==="Schedule"&&<section className="panel settings-panel">
+          <div className="panel-head"><div><span className="section-kicker">{t("LOCAL TIME AUTOMATION","АВТОМАТИЗАЦИЯ ПО МЕСТНОМУ ВРЕМЕНИ")}</span><h2>{t("Scheduled key actions","Запланированные нажатия")}</h2><p className="helper-text">{t("Schedules use your computer's local time zone. Dontik Macros must be running when the time arrives.","Расписание использует часовой пояс компьютера. В момент запуска Dontik Macros должен быть открыт.")}</p></div><button className="subtle-button" onClick={addSchedule}><Plus size={14}/>{t("Add time","Добавить время")}</button></div>
+          {schedules.length===0?<p className="helper-text">{t("No scheduled actions yet. Add a time to start.","Пока нет запланированных действий. Добавьте время.")}</p>:<div style={{display:"grid",gap:12}}>
+            {schedules.map(entry=><div key={entry.id} className="settings-option" style={{display:"grid",gridTemplateColumns:"minmax(120px,1fr) minmax(150px,1.4fr) minmax(170px,1.4fr) auto auto",gap:12,alignItems:"center",padding:"14px 0",borderBottom:"1px solid var(--line,rgba(255,255,255,.08))"}}>
+              <label style={{display:"grid",gap:6}}><b>{t("Time","Время")}</b><input type="time" value={entry.time} onChange={e=>updateSchedule(entry.id,{time:e.target.value})}/></label>
+              <label style={{display:"grid",gap:6}}><b>{t("Macro","Макрос")}</b><select value={entry.macroId} onChange={e=>updateSchedule(entry.id,{macroId:Number(e.target.value)})}>{macros.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</select></label>
+              <div style={{display:"grid",gap:6}}><b>{t("Days","Дни")}</b><div style={{display:"flex",gap:5,flexWrap:"wrap"}}>{[["Su","Вс"],["Mo","Пн"],["Tu","Вт"],["We","Ср"],["Th","Чт"],["Fr","Пт"],["Sa","Сб"]].map(([en,ru],day)=><button type="button" key={day} onClick={()=>updateSchedule(entry.id,{days:entry.days.includes(day)?entry.days.filter(d=>d!==day):[...entry.days,day].sort()})} style={{padding:"5px 7px",borderRadius:7,border:"1px solid var(--line,rgba(255,255,255,.15))",background:entry.days.includes(day)?"var(--accent, #83ff65)":"transparent",color:entry.days.includes(day)?"#071006":"inherit",fontSize:12}}>{t(en,ru)}</button>)}</div><small className="helper-text">{entry.days.length===0?t("Every day","Каждый день"):t("Selected weekdays","Выбранные дни")}</small></div>
+              <label style={{display:"flex",gap:7,alignItems:"center",whiteSpace:"nowrap"}}><input type="checkbox" checked={entry.enabled} onChange={e=>updateSchedule(entry.id,{enabled:e.target.checked})}/>{t("Enabled","Вкл.")}</label>
+              <button className="remove-action" onClick={()=>deleteSchedule(entry.id)} aria-label={t("Delete schedule","Удалить расписание")}><Trash2 size={16}/></button>
+            </div>)}
+          </div>}
+          <div className="helper-text" style={{marginTop:16}}>{t("The selected macro will run at each matching time. If the computer is off or the app is closed, that occurrence is skipped.","В указанное время запускается выбранный макрос. Если компьютер выключен или приложение закрыто, этот запуск будет пропущен.")}</div>
         </section>}
         {section==="Profiles"&&<section className="panel profile-panel"><div className="panel-head"><div><span className="section-kicker">{t("CONFIGURATION STORAGE","ХРАНЕНИЕ КОНФИГУРАЦИЙ")}</span><h2>{t("Profiles","Профили")}</h2></div><Layers3 size={19} className="muted-icon"/></div><div className="profile-save-row"><input className="profile-name-input" value={profileName} onChange={e=>setProfileName(e.target.value)} placeholder={t("Profile name","Название профиля")}/><button className="primary-button" onClick={saveProfile}><Save size={14}/> {t("Save current setup","Сохранить текущую конфигурацию")}</button></div><div className="saved-profiles">{profiles.length?profiles.map(p=><button className="saved-profile" key={p} onClick={()=>loadProfile(p)}><span className="macro-symbol"><Layers3 size={15}/></span><b>{p}</b><span className="saved-tag"><CheckCircle2 size={12}/> {t("Load profile","Загрузить профиль")}</span></button>):<p className="helper-text">{t("No saved profiles yet. Save your macros and settings above.","Сохранённых профилей пока нет. Сохраните макросы и настройки выше.")}</p>}</div></section>}
         {section==="Bots"&&<section className="panel settings-panel">
@@ -564,5 +626,19 @@ export default function App() {
       </div>
       <footer className="footer"><span>© 2026 DONTIK MACROS · {t("By Dontik","Автор: Dontik")}</span><span>{notice.toUpperCase().slice(0,72)} <i>◆</i></span></footer>
     </main>
+    {showUpdateReminder && updateInfo?.updateAvailable && updateInfo.latestVersion && <div role="dialog" aria-modal="true" aria-labelledby="update-reminder-title" style={{position:"fixed",inset:0,zIndex:10000,display:"grid",placeItems:"center",padding:24,background:"rgba(0,0,0,.58)",backdropFilter:"blur(7px)"}}>
+      <section style={{width:"min(460px,100%)",padding:28,borderRadius:20,border:"1px solid rgba(131,255,101,.28)",background:"#111713",boxShadow:"0 24px 80px rgba(0,0,0,.55)",color:"#f3f5f3",position:"relative"}}>
+        <button type="button" aria-label={t("Remind me later","Напомнить позже")} onClick={()=>setShowUpdateReminder(false)} style={{position:"absolute",right:14,top:12,border:0,background:"transparent",color:"#a6ada8",fontSize:24,cursor:"pointer"}}>×</button>
+        <div style={{fontSize:34,color:"#83ff65",fontWeight:800,letterSpacing:-3}}>𝓓𝓜</div>
+        <div style={{marginTop:14,fontSize:11,fontWeight:800,letterSpacing:2,color:"#83ff65"}}>DONTIK MACROS</div>
+        <h2 id="update-reminder-title" style={{fontSize:23,margin:"9px 0 10px"}}>{t("An update is available","Доступно обновление")}</h2>
+        <p style={{color:"#a6ada8",lineHeight:1.6,margin:"0 0 22px"}}>{t(`Version ${updateInfo.latestVersion} is available. You are using ${updateInfo.currentVersion}. You can continue using the app and update whenever you want.`,`Доступна версия ${updateInfo.latestVersion}. Установлена версия ${updateInfo.currentVersion}. Можно продолжить работу и обновиться позже.`)}</p>
+        <div style={{display:"flex",gap:9,flexWrap:"wrap"}}>
+          <button className="primary-button" onClick={()=>void window.dontik?.openRelease(updateInfo.releaseUrl || "https://github.com/DontikDev/dontik-macros/releases")}>{t("Download update","Скачать обновление")}</button>
+          <button className="subtle-button" onClick={()=>setShowUpdateReminder(false)}>{t("Remind me later","Напомнить позже")}</button>
+        </div>
+        <button type="button" onClick={()=>{window.localStorage.setItem("dontik-update-never-remind-version",updateInfo.latestVersion!);setShowUpdateReminder(false);}} style={{marginTop:16,padding:0,border:0,background:"transparent",color:"#8c9790",fontSize:12,textDecoration:"underline",cursor:"pointer"}}>{t("Don't remind me again","Больше не напоминать")}</button>
+      </section>
+    </div>}
   </div>;
 }

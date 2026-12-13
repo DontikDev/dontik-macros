@@ -1,0 +1,35 @@
+{
+  "appId": "com.dontiksoftware.dontikmacros",
+  "productName": "Dontik Macros",
+  "directories": {
+    "output": "release",
+    "buildResources": "build"
+  },
+  "files": [
+    "dist/**/*",
+    "dist-electron/**/*",
+    "package.json"
+  ],
+  "win": {
+    "icon": "build/dontik-dm.ico",
+    "target": [
+      {
+        "target": "nsis",
+        "arch": [
+          "x64"
+        ]
+      }
+    ]
+  },
+  "nsis": {
+    "oneClick": false,
+    "perMachine": false,
+    "allowToChangeInstallationDirectory": true,
+    "createDesktopShortcut": true,
+    "createStartMenuShortcut": true,
+    "installerIcon": "build/dontik-dm.ico",
+    "uninstallerIcon": "build/dontik-dm.ico",
+    "installerSidebar": "build/installer-sidebar.bmp",
+    "uninstallerSidebar": "build/installer-sidebar.bmp"
+  }
+}

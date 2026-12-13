@@ -8,7 +8,7 @@ declare global {
       authExchange(code:string):Promise<{discordId:string;username:string;globalName:string|null;avatarUrl:string|null;role:"admin"|"tester"|"user"|"premium"}>;
       authMe():Promise<{discordId:string;username:string;globalName:string|null;avatarUrl:string|null;role:"admin"|"tester"|"user"|"premium";isBlocked:boolean;createdAt:string;lastLoginAt:string|null;lastSeenAt:string|null}|null>;
       authLogout():Promise<{ok:boolean}>;
-      authAdminUsers(q:string,role:string):Promise<{discordId:string;username:string;globalName:string|null;avatarUrl:string|null;role:"admin"|"tester"|"user"|"premium";createdAt:string;lastLoginAt:string|null;lastSeenAt:string|null}[]>;
+      authAdminUsers(q:string,role:string):Promise<{discordId:string;username:string;globalName:string|null;avatarUrl:string|null;role:"admin"|"tester"|"user"|"premium";isBlocked:boolean;createdAt:string;lastLoginAt:string|null;lastSeenAt:string|null}[]>;
       authAdminRole(discordId:string,role:string):Promise<{ok:boolean}>;
       authAdminBlock(discordId:string,blocked:boolean):Promise<{ok:boolean}>;
       onAuthCallback(callback:()=>void):()=>void;

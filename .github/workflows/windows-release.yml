@@ -1,12 +1,14 @@
 name: Build Windows installer and publish release
 
+run-name: Build installer from ${{ github.ref_name }}
+
 on:
   workflow_dispatch:
     inputs:
       tag_name:
-        description: "Release tag"
+        description: "Release tag (use a new version, for example v1.1.9)"
         required: true
-        default: "v1.1.8"
+        default: "v1.1.9"
   push:
     tags:
       - "v*"
@@ -104,7 +106,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.event.inputs.tag_name || github.ref_name }}
-          target_commitish: main
+          target_commitish: ${{ github.sha }}
           name: Dontik Macros ${{ github.event.inputs.tag_name || github.ref_name }}
           generate_release_notes: true
           files: release/*.exe

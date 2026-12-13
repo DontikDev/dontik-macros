@@ -1,5 +1,5 @@
 
-import { app, BrowserWindow, ipcMain, globalShortcut, shell } from "electron";
+import { app, BrowserWindow, ipcMain, globalShortcut, shell, safeStorage } from "electron";
 import path from "node:path";
 import fs from "node:fs/promises";
 import net from "node:net";
@@ -13,6 +13,15 @@ let openRgbProcess: ChildProcess | null = null;
 let hotkeyProcess: ChildProcess | null = null;
 let runningMacroId: number | null = null;
 let mainWindow: BrowserWindow | null = null;
+const AUTH_API_BASE = process.env.DONTIK_API_URL || "https://SET-RAILWAY-DOMAIN";
+const AUTH_FILE = () => path.join(app.getPath("userData"), "account-session.bin");
+let pendingAuthCode: string | null = null;
+let sessionToken: string | null = null;
+type AccountUser = { discordId:string; username:string; globalName:string|null; avatarUrl:string|null; role:"admin"|"tester"|"user"|"premium"; createdAt:string; lastLoginAt:string|null; lastSeenAt:string|null };
+async function loadAuthSession() { try { if (safeStorage.isEncryptionAvailable()) sessionToken=safeStorage.decryptString(await fs.readFile(AUTH_FILE())); } catch { sessionToken=null; } }
+async function saveAuthSession(token:string|null) { sessionToken=token; if (!token) { await fs.rm(AUTH_FILE(),{force:true}); return; } if (!safeStorage.isEncryptionAvailable()) throw new Error("Windows secure storage is unavailable."); await fs.writeFile(AUTH_FILE(),safeStorage.encryptString(token)); }
+function receiveAuthDeepLink(raw:string) { try { const url=new URL(raw); if(url.protocol!=="dontik-macros:" || url.hostname!=="auth") return; const code=url.searchParams.get("code"); if(code && /^[A-Za-z0-9_-]{32,128}$/.test(code)){pendingAuthCode=code;mainWindow?.webContents.send("auth:callback");} } catch {} }
+if(process.platform==="win32") app.setAsDefaultProtocolClient("dontik-macros");
 
 const RELEASES_API = "https://api.github.com/repos/DontikDev/dontik-macros/releases/latest";
 const RELEASES_PAGE = "https://github.com/DontikDev/dontik-macros/releases";
@@ -77,7 +86,8 @@ const gotTheLock = app.requestSingleInstanceLock();
 if (!gotTheLock) {
   app.quit();
 } else {
-  app.on("second-instance", () => {
+  app.on("second-instance", (_event, argv) => {
+    const deepLink=argv.find(value=>value.startsWith("dontik-macros://")); if(deepLink) receiveAuthDeepLink(deepLink);
     if (!mainWindow || mainWindow.isDestroyed()) return;
     if (mainWindow.isMinimized()) mainWindow.restore();
     mainWindow.show();
@@ -526,7 +536,47 @@ function createWindow() {
   if(!app.isPackaged) win.loadURL("http://127.0.0.1:5173");
   else win.loadFile(path.join(__dirname,"../dist/index.html"));
 }
+if (gotTheLock) { app.on("open-url",(event,url)=>{event.preventDefault();receiveAuthDeepLink(url);}); }
 if (gotTheLock) app.whenReady().then(async()=>{
+  await loadAuthSession();
+  const startupLink=process.argv.find(value=>value.startsWith("dontik-macros://")); if(startupLink) receiveAuthDeepLink(startupLink);
+  ipcMain.handle("auth:begin",async()=>{
+    if(!/^https:\/\//.test(AUTH_API_BASE)||AUTH_API_BASE.includes("SET-RAILWAY-DOMAIN")) throw new Error("Сначала укажи домен API Railway в настройках сборки.");
+    await shell.openExternal(AUTH_API_BASE+"/auth/discord/start"); return {ok:true};
+  });
+  ipcMain.handle("auth:take-callback",()=>{const code=pendingAuthCode;pendingAuthCode=null;return code;});
+  ipcMain.handle("auth:exchange",async(_e,code:string)=>{
+    const response=await fetch(AUTH_API_BASE+"/auth/exchange",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({code}),signal:AbortSignal.timeout(15000)});
+    const data=await response.json() as {token?:string;user?:AccountUser;error?:string}; if(!response.ok||!data.token) throw new Error(data.error||"Не удалось войти.");
+    await saveAuthSession(data.token); return data.user;
+  });
+  ipcMain.handle("auth:me",async()=>{
+    if(!sessionToken)return null;
+    const response=await fetch(AUTH_API_BASE+"/api/me",{headers:{Authorization:"Bearer "+sessionToken},signal:AbortSignal.timeout(10000)});
+    if(response.status===401||response.status===403){await saveAuthSession(null);return null;}
+    if(!response.ok)throw new Error("Не удалось проверить аккаунт.");
+    const data=await response.json() as {user:AccountUser}; return data.user;
+  });
+  ipcMain.handle("auth:logout",async()=>{
+    if(sessionToken) await fetch(AUTH_API_BASE+"/api/logout",{method:"POST",headers:{Authorization:"Bearer "+sessionToken},signal:AbortSignal.timeout(8000)}).catch(()=>{});
+    await saveAuthSession(null); return {ok:true};
+  });
+  ipcMain.handle("auth:admin-users",async(_e,q:string,role:string)=>{
+    if(!sessionToken)throw new Error("Сначала войдите в аккаунт.");
+    const params=new URLSearchParams(); if(q)params.set("q",q);if(role)params.set("role",role);
+    const response=await fetch(AUTH_API_BASE+"/api/admin/users?"+params.toString(),{headers:{Authorization:"Bearer "+sessionToken},signal:AbortSignal.timeout(10000)});
+    const data=await response.json() as {users?:AccountUser[];error?:string};if(!response.ok)throw new Error(data.error||"Нет доступа.");return data.users||[];
+  });
+  ipcMain.handle("auth:admin-role",async(_e,discordId:string,role:string)=>{
+    if(!sessionToken)throw new Error("Сначала войдите в аккаунт.");
+    const response=await fetch(AUTH_API_BASE+"/api/admin/users/"+encodeURIComponent(discordId)+"/role",{method:"PATCH",headers:{Authorization:"Bearer "+sessionToken,"Content-Type":"application/json"},body:JSON.stringify({role}),signal:AbortSignal.timeout(10000)});
+    const data=await response.json() as {error?:string};if(!response.ok)throw new Error(data.error||"Не удалось изменить роль.");return {ok:true};
+  });
+  ipcMain.handle("auth:admin-block",async(_e,discordId:string,blocked:boolean)=>{
+    if(!sessionToken)throw new Error("Сначала войдите в аккаунт.");
+    const response=await fetch(AUTH_API_BASE+"/api/admin/users/"+encodeURIComponent(discordId)+"/block",{method:"PATCH",headers:{Authorization:"Bearer "+sessionToken,"Content-Type":"application/json"},body:JSON.stringify({blocked}),signal:AbortSignal.timeout(10000)});
+    const data=await response.json() as {error?:string};if(!response.ok)throw new Error(data.error||"Не удалось изменить блокировку.");return {ok:true};
+  });
   ipcMain.handle("app:check-updates", async () => {
     const currentVersion=app.getVersion();
     try {

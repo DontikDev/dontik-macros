@@ -1,0 +1,23 @@
+name: Build verification
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [feature/discord-auth-admin-api]
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install desktop dependencies
+        run: npm install
+      - name: Build Electron main process
+        run: npm run build:electron
+      - name: Build web renderer
+        run: npm run build:web
+      - name: Install and build API
+        working-directory: server
+        run: npm install && npm run build
